@@ -187,7 +187,12 @@ export function CanvasMenu({
       if (target.closest('input,textarea,[contenteditable=true],[data-topic]'))
         return
       const shape = editor.getShapeAtPoint(editor.screenToPage(point))
-      if (shape?.type === 'mindmap') {
+      if (
+        shape?.type === 'mindmap' &&
+        !shape.isLocked &&
+        !editor.getInstanceState().isReadonly &&
+        editor.api.getAppState().activeTool.type === 'selection'
+      ) {
         const rootTopic = container.querySelector(
           '[data-mind-map="' + CSS.escape(shape.id) + '"] [data-root]',
         )
@@ -209,17 +214,15 @@ export function CanvasMenu({
       if (target.closest('[data-file-card]')) {
         e.preventDefault()
         e.stopImmediatePropagation()
-        container
-          .querySelector('canvas.interactive')
-          ?.dispatchEvent(
-            new MouseEvent('contextmenu', {
-              bubbles: true,
-              cancelable: true,
-              clientX: point.x,
-              clientY: point.y,
-              button: 2,
-            }),
-          )
+        container.querySelector('canvas.interactive')?.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: point.x,
+            clientY: point.y,
+            button: 2,
+          }),
+        )
       }
     }
     async function copyImage(format: 'png' | 'svg') {
