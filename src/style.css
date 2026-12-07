@@ -424,14 +424,6 @@ header .icon svg {
   background: #d7d6dc;
   opacity: 1;
 }
-.mode-button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: #73717c;
-  padding: 5px;
-}
 .message {
   align-self: flex-start;
   max-width: 96%;

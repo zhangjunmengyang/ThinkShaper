@@ -560,7 +560,6 @@ export function App() {
           editor={editor}
           agent={agent}
           onClose={() => setPanel(null)}
-          onIntake={showIntake}
           onDocument={openDocument}
           onNotice={notify}
         />

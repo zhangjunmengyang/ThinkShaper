@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Terminal,
   ArrowUp,
@@ -9,14 +9,11 @@ import {
   Square,
   FileText,
   Network,
-  ChevronDown,
 } from 'lucide-react'
 import type { CanvasAgent } from './use-canvas-agent'
-import type { BoardSession, Message } from './boards'
+import type { BoardSession } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { entries } from './files'
-import { createWorkspaceTools } from './workspace-tools'
-import { addNote } from './canvas-commands'
 import type { LocalAgent } from './use-local-agent'
 import { LocalAgentPanel } from './LocalAgentPanel'
 import { ChatModelPicker } from './ChatModelPicker'
@@ -28,7 +25,6 @@ export function Conversation({
   agent,
   localAgent,
   onClose,
-  onIntake,
   onDocument,
   onNotice,
 }: {
@@ -37,7 +33,6 @@ export function Conversation({
   localAgent: LocalAgent
   agent: CanvasAgent
   onClose: () => void
-  onIntake: () => void
   onDocument: (id: string) => void
   onNotice: (message: string) => void
 }) {
@@ -47,17 +42,10 @@ export function Conversation({
       () => sessionStorage.getItem(draftKey) || '',
     ),
     [refs, setRefs] = useState(false),
-    [refId, setRefId] = useState(''),
-    [, render] = useState(0)
-  const [mode, setMode] = useState<'notes' | 'chat'>('chat')
+    [refId, setRefId] = useState('')
   const messages = useRef<HTMLDivElement>(null),
     following = useRef(true),
     input = useRef<HTMLTextAreaElement>(null)
-  const tools = useMemo(
-    () => (editor ? createWorkspaceTools(editor, session, '画布助手') : null),
-    [editor, session],
-  )
-  const sending = useRef(false)
   const items = editor && (refs || refId) ? entries(editor) : [],
     mention = items.find((i) => i.id === refId)
   useEffect(() => {
@@ -69,73 +57,12 @@ export function Conversation({
     const el = messages.current
     if (following.current && el) el.scrollTop = el.scrollHeight
   }, [history.length, agent.answer, agent.status])
-  async function send(text = draft, localOutline = false) {
-    if (!editor || !tools || !text.trim() || sending.current || agent.status)
-      return
-    sending.current = true
-    try {
-      const value = text.trim(),
-        chosen = mention
-      following.current = true
-      let answer = ''
-      if (mode === 'notes') {
-        addNote(
-          editor,
-          editor.getViewportPageBounds().center,
-          value,
-          'yellow',
-          false,
-        )
-        answer = '已作为便签放入画布。'
-      } else if (localOutline) {
-        const result = await tools.list({ kind: 'map' })
-        const first = result.items[0]
-        if (first) {
-          const outline = await tools.read({
-            path: first.ref,
-            scope: 'outline',
-          })
-          answer =
-            first.path +
-            '\n' +
-            ('items' in outline
-              ? outline.items.map((t) => '· ' + t.title).join('\n')
-              : '')
-        } else answer = '画布中还没有思维导图。'
-      } else {
-        if (agent.send(value, chosen)) {
-          setDraft('')
-          setRefId('')
-          setRefs(false)
-        }
-        return
-      }
-      const messages: Message[] = [
-        ...session.board.messages,
-        {
-          role: 'user',
-          text: (chosen ? '@' + chosen.name + '  ' : '') + value,
-        },
-        { role: 'assistant', text: answer },
-      ]
-      session.change({ messages })
-      render((n) => n + 1)
-      setDraft('')
-      setRefId('')
-      setRefs(false)
-    } catch (e) {
-      session.change({
-        messages: [
-          ...session.board.messages,
-          {
-            role: 'assistant',
-            text: e instanceof Error ? e.message : '文件读取失败',
-          },
-        ],
-      })
-    } finally {
-      sending.current = false
-    }
+  function send(text = draft) {
+    if (!agent.send(text.trim(), mention)) return
+    following.current = true
+    if (text === draft) setDraft('')
+    setRefId('')
+    setRefs(false)
   }
   return (
     <aside className="conversation floating" aria-label="画布对话">
@@ -191,17 +118,21 @@ export function Conversation({
             <div className="chat-symbol">
               <MessagesSquare size={25} strokeWidth={1.5} />
             </div>
-            <h2>围绕画布提问</h2>
-            <p>引用一份资料，或从当前大纲开始。</p>
+            <h2>围绕画布对话</h2>
+            <p>可以提问、记便签，也可以把资料整理成导图。</p>
             <button
               disabled={!editor}
-              onClick={() => send('画布里有哪些主题？', true)}
+              onClick={() => send('请查看画布中的思维导图，概括当前大纲。')}
             >
               <Network size={14} />
               查看当前大纲
               <ArrowUpRight size={13} />
             </button>
-            <button onClick={onIntake}>
+            <button disabled={!editor} onClick={() => {
+              if (!draft.trim()) setDraft('请把这份资料整理成一张思维导图。')
+              setRefs(true)
+              input.current?.focus()
+            }}>
               <FileText size={14} />
               整理一份资料
               <ArrowUpRight size={13} />
@@ -238,7 +169,7 @@ export function Conversation({
         <textarea
           ref={input}
           value={draft}
-          placeholder={mode === 'chat' ? '问问这张画布…' : '写下一张便签…'}
+          placeholder="问问题，或说说想在画布上做什么…"
           aria-label="画布对话输入"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -260,15 +191,7 @@ export function Conversation({
           >
             <AtSign />
           </button>
-          <button
-            className="mode-button"
-            title="切换对话或便签"
-            onClick={() => setMode(mode === 'chat' ? 'notes' : 'chat')}
-          >
-            {mode === 'chat' ? '对话' : '写便签'}
-            <ChevronDown size={11} />
-          </button>
-          {mode === 'chat' && agent.models.length > 0 && (
+          {agent.models.length > 0 && (
             <ChatModelPicker agent={agent} />
           )}
           {agent.status ? (

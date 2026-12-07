@@ -1,5 +1,4 @@
 .composer-tools > .send,
-.composer-tools > .mode-button,
 .composer-tools > .icon { flex-shrink: 0; }
 
 .model-picker { min-width: 0; }
