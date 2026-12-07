@@ -35,7 +35,12 @@ export function useCanvasAgent(
     busy = useRef(false),
     cancelled = useRef(false),
     active = useRef<string>(''),
-    latest = useRef('')
+    latest = useRef(''),
+    pendingRender = useRef<number | undefined>(undefined)
+  function clearPendingRender() {
+    window.clearTimeout(pendingRender.current)
+    pendingRender.current = undefined
+  }
   useEffect(() => {
     const abort = new AbortController()
     void fetch('/api/pi/models', { signal: abort.signal })
@@ -63,6 +68,7 @@ export function useCanvasAgent(
     setAnswer('')
     setStatus('')
     return () => {
+      clearPendingRender()
       const ws = socket.current
       socket.current = null
       busy.current = false
@@ -133,6 +139,7 @@ export function useCanvasAgent(
     const client = ws
     const tools = createWorkspaceTools(editor, session, 'Pi')
     const finish = (message?: string) => {
+      clearPendingRender()
       setAnswer('')
       setStatus('')
       busy.current = false
@@ -183,8 +190,15 @@ export function useCanvasAgent(
         setStatus('正在思考')
       } else if (m.type === 'delta' && !cancelled.current) {
         latest.current += m.text
-        setAnswer(latest.current)
-        setStatus('正在回复')
+        // Parse one Markdown update per short batch, including the latest partial block.
+        if (pendingRender.current === undefined) {
+          pendingRender.current = window.setTimeout(() => {
+            pendingRender.current = undefined
+            if (cancelled.current) return
+            setAnswer(latest.current)
+            setStatus('正在回复')
+          }, 64)
+        }
       } else if (m.type === 'done') {
         session.change({
           messages: [

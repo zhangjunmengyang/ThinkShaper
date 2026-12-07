@@ -561,6 +561,8 @@ export function App() {
           agent={agent}
           onClose={() => setPanel(null)}
           onIntake={showIntake}
+          onDocument={openDocument}
+          onNotice={notify}
         />
       )}
       {panel === 'outline' && editor && !focus && (

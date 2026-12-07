@@ -19,6 +19,9 @@ import { createWorkspaceTools } from './workspace-tools'
 import { addNote } from './canvas-commands'
 import type { LocalAgent } from './use-local-agent'
 import { LocalAgentPanel } from './LocalAgentPanel'
+import { ChatModelPicker } from './ChatModelPicker'
+import { ChatMarkdown } from './ChatMarkdown'
+import './chat.css'
 export function Conversation({
   session,
   editor,
@@ -26,6 +29,8 @@ export function Conversation({
   localAgent,
   onClose,
   onIntake,
+  onDocument,
+  onNotice,
 }: {
   session: BoardSession
   editor: Editor | null
@@ -33,6 +38,8 @@ export function Conversation({
   agent: CanvasAgent
   onClose: () => void
   onIntake: () => void
+  onDocument: (id: string) => void
+  onNotice: (message: string) => void
 }) {
   const [showLocal, setShowLocal] = useState(false)
   const draftKey = 'thinkshaper-draft:' + session.board.id
@@ -43,14 +50,15 @@ export function Conversation({
     [refId, setRefId] = useState(''),
     [, render] = useState(0)
   const [mode, setMode] = useState<'notes' | 'chat'>('chat')
-  const bottom = useRef<HTMLDivElement>(null),
+  const messages = useRef<HTMLDivElement>(null),
+    following = useRef(true),
     input = useRef<HTMLTextAreaElement>(null)
   const tools = useMemo(
     () => (editor ? createWorkspaceTools(editor, session, '画布助手') : null),
     [editor, session],
   )
   const sending = useRef(false)
-  const items = editor ? entries(editor) : [],
+  const items = editor && (refs || refId) ? entries(editor) : [],
     mention = items.find((i) => i.id === refId)
   useEffect(() => {
     if (draft) sessionStorage.setItem(draftKey, draft)
@@ -58,16 +66,17 @@ export function Conversation({
   }, [draft, draftKey])
   const history = session.board.messages
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'nearest' })
-  }, [history.length, agent.answer])
+    const el = messages.current
+    if (following.current && el) el.scrollTop = el.scrollHeight
+  }, [history.length, agent.answer, agent.status])
   async function send(text = draft, localOutline = false) {
     if (!editor || !tools || !text.trim() || sending.current || agent.status)
       return
     sending.current = true
     try {
       const value = text.trim(),
-        files = entries(editor),
-        chosen = files.find((f) => f.id === refId)
+        chosen = mention
+      following.current = true
       let answer = ''
       if (mode === 'notes') {
         addNote(
@@ -160,7 +169,23 @@ export function Conversation({
       {showLocal && (
         <LocalAgentPanel agent={localAgent} close={() => setShowLocal(false)} />
       )}
-      <div className="messages">
+      <div className="messages" ref={messages}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+        }}
+        onClick={(e) => {
+          const link = (e.target as Element).closest('a')
+          const href = link?.getAttribute('href')
+          if (!href || /^(https?:\/\/|mailto:)/i.test(href)) return
+          e.preventDefault()
+          if (!editor) return
+          let path = href.replace(/^\.\//, '')
+          try { path = decodeURIComponent(path) } catch { /* Some filenames contain literal percent signs. */ }
+          const item = entries(editor).find((f) => f.path === path || f.id === path)
+          if (item) onDocument(item.id)
+          else onNotice('当前画布找不到这份文件')
+        }}>
         {!history.length ? (
           <div className="chat-empty">
             <div className="chat-symbol">
@@ -186,16 +211,16 @@ export function Conversation({
           history.map((m, i) => (
             <div className={'message ' + m.role} key={i}>
               {m.role === 'assistant' && (
-                <span>{m.model || '画布助手 · 本地'}</span>
+                <span className="message-byline">{m.model || '画布助手 · 本地'}</span>
               )}
-              <p>{m.text}</p>
+              <ChatMarkdown text={m.text} />
             </div>
           ))
         )}
         {agent.status && (
           <div className="message assistant" role="status">
-            <span>{agent.status}</span>
-            {agent.answer && <p>{agent.answer}</p>}
+            <span className="message-byline">{agent.status}</span>
+            {agent.answer && <ChatMarkdown text={agent.answer} />}
           </div>
         )}
         {agent.error && (
@@ -203,7 +228,6 @@ export function Conversation({
             {agent.error}
           </p>
         )}
-        <div ref={bottom} />
       </div>
       <div className="composer">
         {mention && (
@@ -245,19 +269,7 @@ export function Conversation({
             <ChevronDown size={11} />
           </button>
           {mode === 'chat' && agent.models.length > 0 && (
-            <select
-              className="chat-model"
-              aria-label="对话模型"
-              value={agent.selected}
-              disabled={!!agent.status}
-              onChange={(e) => agent.choose(e.target.value)}
-            >
-              {agent.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            <ChatModelPicker agent={agent} />
           )}
           {agent.status ? (
             <button className="send" title="停止回复" onClick={agent.cancel}>

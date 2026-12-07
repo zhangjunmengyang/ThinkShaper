@@ -437,16 +437,9 @@ header .icon svg {
   max-width: 96%;
   padding: 5px 3px;
 }
-.message span {
+.message-byline {
   font-size: 10px;
   color: var(--mute);
-}
-.message p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.65;
-  font-size: 12px;
-  margin: 3px 0 11px;
 }
 .message.user {
   align-self: flex-end;
@@ -454,9 +447,6 @@ header .icon svg {
   border-radius: 12px 12px 3px 12px;
   padding: 4px 10px;
   margin: 5px 0;
-}
-.message.user p {
-  margin: 2px 0;
 }
 .ref-menu {
   position: absolute;
@@ -1559,7 +1549,6 @@ header .icon svg {
 .input-menu button:hover, .input-menu button[aria-checked=true] { background:var(--tint); }
 .input-menu span { flex:1; font-size:13px; }
 .input-menu small { display:block; color:var(--mute); font-size:11px; margin-top:3px; }
-.chat-model { min-width:0; max-width:108px; color:var(--mute); border:0; background:transparent; font:inherit; font-size:10px; }
 .chat-error { color:#87583e; font-size:12px; line-height:1.5; padding:5px; }
 @media(max-width:650px){
  .conversation,.outline,.file-panel { left:var(--panel-left);top:var(--rail-top);bottom:61px; }
