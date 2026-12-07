@@ -18,6 +18,7 @@ export const Canvas = memo(function Canvas({
   session,
   onReady,
   onDocument,
+  onRead,
   onError,
   example,
 }: {
@@ -25,6 +26,7 @@ export const Canvas = memo(function Canvas({
   example: boolean
   onReady: (editor: Editor | null) => void
   onDocument: (id: string) => void
+  onRead: (id: string, topic?: string) => void
   onError: (message: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null),
@@ -118,7 +120,7 @@ export const Canvas = memo(function Canvas({
     const occlusion = (event: Event) => routeOccludedPointer(el, event)
     const hitEvents = ['pointerdown', 'contextmenu', 'dblclick', 'click']
     for (const type of hitEvents) el.addEventListener(type, occlusion, true)
-    const gestures = attachCanvasCardGestures(el, api)
+    const gestures = attachCanvasCardGestures(el, ed)
     const dbl = (event: MouseEvent) => {
       if (
         !ready ||
@@ -202,6 +204,7 @@ export const Canvas = memo(function Canvas({
       )}
       {editor && (
         <MindMapLayer
+          onRead={onRead}
           editor={editor}
           onFile={(id) => callbacks.current.onDocument(id)}
         />

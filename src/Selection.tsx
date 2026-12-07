@@ -59,11 +59,10 @@ export function Selection({
           ))}
         </div>
       )}
-      {item &&
-        ['note', 'text', 'mindmap', 'embed', 'image'].includes(item.type) && (
+      {item && (
           <button
             className="icon small"
-            title="查看文件内容"
+            title="文档视图"
             onClick={() => open(item.id)}
           >
             <FilePenLine />

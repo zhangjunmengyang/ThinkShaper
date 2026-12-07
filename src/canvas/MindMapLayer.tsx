@@ -11,9 +11,11 @@ import { CanvasMindMap } from './CanvasMindMap'
 export function MindMapLayer({
   editor,
   onFile,
+  onRead,
 }: {
   editor: Editor
   onFile: (id: string) => void
+  onRead: (id: string, topic?: string) => void
 }) {
   const host = scenePlanes(
     editor.getContainer().querySelector('.excalidraw'),
@@ -42,19 +44,28 @@ export function MindMapLayer({
       if (last !== elements) {
         last = elements
         const visible = elements.filter((e) => !e.isDeleted)
-        const next = visible.filter(isCanvasCard)
+        const cards = new Map(visible.filter(isCanvasCard).map(e => [e.id, e]))
         const positions = new Map(visible.map((e, i) => [e.id, i * 2]))
-        const changed = next.some(
+        const changed = [...cards.values()].some(
           (e) => order.current.get(e.id) !== positions.get(e.id),
         )
         order.current = positions
-        setMaps((previous) =>
-          !changed &&
+        setMaps((previous) => {
+          // Keep DOM hosts mounted in the same order while z-index changes.
+          // Moving a live SVG in the DOM can release its pointer capture.
+          const next: ExcalidrawElement[] = []
+          for (const old of previous) {
+            const card = cards.get(old.id)
+            if (card) next.push(card)
+          }
+          const mounted = new Set(next.map(card => card.id))
+          for (const card of cards.values()) if (!mounted.has(card.id)) next.push(card)
+          return !changed &&
           previous.length === next.length &&
           previous.every((e, i) => e === next[i])
             ? previous
-            : next,
-        )
+            : next
+        })
       }
     }
     sync()
@@ -70,6 +81,7 @@ export function MindMapLayer({
       {maps.map((element) => (
         <div
           key={element.id}
+          data-element-id={element.id}
           className="map-world"
           style={{ zIndex: order.current.get(element.id) }}
         >
@@ -101,6 +113,7 @@ export function MindMapLayer({
               </button>
             ) : (
               <CanvasMindMap
+                onRead={onRead}
                 editor={editor}
                 element={element}
                 boxed={marquee.picks.get(

@@ -61,6 +61,7 @@ const topicsSchema = z
   .array(
     z.object({
       id: z.string().min(1),
+      body: z.string().optional(),
       parent: z.string().nullable(),
       title: z.string(),
       folded: z.boolean().optional()

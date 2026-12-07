@@ -22,7 +22,8 @@ import { AgentFiles } from './AgentFiles'
 import { FileTimeline } from './FileTimeline'
 import { createWorkspaceTools } from './workspace-tools'
 import { toRichText } from './canvas/canvas-engine'
-import { parseOutline, descriptionLimit } from './files'
+import { descriptionLimit, usesTextContent } from './files'
+import { replaceBranchMarkdown } from './topic-document'
 import {
   layoutMindMap,
   mindMapUpdate,
@@ -38,6 +39,7 @@ export function FilePanel({
   session,
   restore,
   initialId,
+  onRead,
   onClose,
   onNotice,
 }: {
@@ -45,6 +47,7 @@ export function FilePanel({
   session: BoardSession
   restore: (b: Board) => void
   initialId: string | null
+  onRead: (id: string) => void
   onClose: () => void
   onNotice: (m: string) => void
 }) {
@@ -426,9 +429,9 @@ export function FilePanel({
                   </pre>
                 )}
                 <div className="file-actions">
+                  {!editing && <button onClick={() => onRead(item.id)}><FileText />文档视图</button>}
                   {(item.kind === 'map' ||
-                    item.kind === 'note' ||
-                    (item.kind === 'file' && item.text)) && (
+                    usesTextContent(item, editor.getShape(item.id)!)) && (
                     <button
                       onClick={async () => {
                         try {
@@ -479,7 +482,7 @@ export function FilePanel({
                           if (entry.kind === 'map') {
                             const update = mindMapUpdate(
                               shape,
-                              parseOutline(draft),
+                              replaceBranchMarkdown(shape.props.topics as Topic[], (shape.props.topics as Topic[]).find(t => !t.parent)!.id, draft),
                               layoutMindMap(shape.props.topics as Topic[]),
                             )
                             Object.assign(shape, {

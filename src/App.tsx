@@ -44,6 +44,7 @@ import { Intake } from './Intake'
 import { FilePanel } from './FilePanel'
 import { Outline } from './Outline'
 import { Selection } from './Selection'
+import { ObjectDocument, type DocumentTarget } from './ObjectDocument'
 import {
   ComponentRail,
   type PaletteItem,
@@ -99,6 +100,8 @@ export function App() {
     [fatal, setFatal] = useState(''),
     [dragging, setDragging] = useState(false),
     [, refresh] = useState(0)
+  const [reading, setReading] = useState<DocumentTarget | null>(null)
+  const readObject = useCallback((id: string, topic?: string) => setReading({ id, topic }), [])
   const agent = useCanvasAgent(editor, session)
   const localAgent = useLocalAgent(editor, session)
   const fileAt = useRef<Point | undefined>(undefined)
@@ -251,6 +254,7 @@ export function App() {
     seed.current = i
     setEditor(null)
     setExample(false)
+    setReading(null)
     setDocumentId(null)
     closeOverlays()
     setSession(new BoardSession(b))
@@ -421,6 +425,7 @@ export function App() {
           example={example}
           onReady={ready}
           onDocument={openDocument}
+          onRead={readObject}
           onError={notify}
         />
       )}
@@ -536,7 +541,7 @@ export function App() {
         <Selection
           editor={editor}
           ids={chosen}
-          open={(id) => openPanel('files', id)}
+          open={readObject}
         />
       )}
       <ViewControls
@@ -574,10 +579,22 @@ export function App() {
           key={session?.board.id + String(documentId)}
           editor={editor}
           initialId={documentId}
+          onRead={readObject}
           onClose={() => setPanel(null)}
           onNotice={notify}
         />
       )}
+      {reading && editor && session && <ObjectDocument key={JSON.stringify(reading)}
+        editor={editor} session={session} target={reading} onNavigate={setReading}
+        onReturn={() => {
+          setReading(null)
+          if (panel === 'files') setPanel(null)
+          const shape = editor.getShape(reading.id)
+          if (!shape) return
+          const svg = editor.getContainer().querySelector<SVGSVGElement>('[data-mind-map="' + CSS.escape(shape.id) + '"]')
+          if (svg) requestAnimationFrame(() => svg.dispatchEvent(new CustomEvent('thinkshaper:reveal-topic', { detail: reading.topic })))
+          else editor.select(shape.id)
+        }} />}
       {editor && count === 0 && panel !== 'files' && !focus && (
         <div className="empty-board">
           <span className="empty-glyph">

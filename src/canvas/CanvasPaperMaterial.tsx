@@ -4,6 +4,7 @@ import type { Editor } from './canvas-engine'
 import { canvasPalette } from './canvas-palette'
 import { updateElevation } from './scene-planes.mjs'
 import { draggingPaperIds, PaperLift } from './canvas-paper-lift'
+import { isPaperNote } from './canvas-paper-material.mjs'
 import { paintCanvasRegions } from './canvas-region-material.mjs'
 
 export function CanvasPaperMaterial({
@@ -67,14 +68,26 @@ export function CanvasPaperMaterial({
         frame = requestAnimationFrame(paint)
       }
     }
-    const unsubscribe = api.onChange((elements, state) => {
-      const dragged = draggingPaperIds(elements, state)
+    let pressed: string | undefined
+    const setLift = (dragged: Set<string>) => {
       const dragStamp = [...dragged].sort().join(':')
       if (dragStamp !== lastDragged) {
         lastDragged = dragStamp
         lift.target(dragged, performance.now(), reduced.matches)
         schedule()
       }
+    }
+    const stopPress = api.onPointerDown((tool, pointer, event) => {
+      const hit = pointer.hit.element
+      if (tool.type !== 'selection' || event.button !== 0 || !event.isPrimary ||
+          !hit || hit.locked || pointer.resize.isResizing || !isPaperNote(hit)) return
+      pressed = hit.id
+      setLift(new Set([pressed]))
+    })
+    const unsubscribe = api.onChange((elements, state) => {
+      const dragged = draggingPaperIds(elements, state)
+      if (pressed) dragged.add(pressed)
+      setLift(dragged)
       const clipFrames = state.frameRendering.enabled && state.frameRendering.clip
       const stamp = `${hashElementsVersion(elements)}:${state.scrollX}:${state.scrollY}:${state.zoom.value}:${clipFrames}:${state.frameRendering.enabled}`
       if (stamp !== previous) {
@@ -83,6 +96,7 @@ export function CanvasPaperMaterial({
       }
     })
     const release = (): void => {
+      pressed = undefined
       if (!lastDragged) return
       lastDragged = ''
       lift.target(new Set(), performance.now(), reduced.matches)
@@ -96,6 +110,7 @@ export function CanvasPaperMaterial({
     schedule()
     return () => {
       unsubscribe()
+      stopPress()
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', release)
       window.removeEventListener('blur', release)

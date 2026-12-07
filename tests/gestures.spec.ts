@@ -84,14 +84,17 @@ test('只看画布不触发保存，正在编辑的主题刷新后可恢复', as
   const root = page
     .getByRole('treeitem', { name: '体验设计', exact: true })
     .locator('rect')
-  await root.click()
+  await root.waitFor()
   await expect
     .poll(() => page.evaluate(() => (window as any).boardWrites))
     .toBe(1)
+  // The first press lifts this map above the two sample notes.
+  await root.click()
+  await expect.poll(() => page.evaluate(() => (window as any).boardWrites)).toBe(2)
   await root.click()
   await page.mouse.wheel(0, 50)
   await page.waitForTimeout(500)
-  expect(await page.evaluate(() => (window as any).boardWrites)).toBe(1)
+  expect(await page.evaluate(() => (window as any).boardWrites)).toBe(2)
   await page.reload()
   await root.waitFor()
   await page.waitForTimeout(500)
@@ -318,4 +321,59 @@ test('鼠标模式拖动空白平移，Shift 拖过节点边缘仍可框选', as
   await expect(
     page.getByRole('treeitem', { name: '空间布局', exact: true }),
   ).toHaveAttribute('aria-selected', 'false')
+})
+
+test('按下后层的便签时抬起，拖放和刷新后仍在最前面', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function(value, ...args) {
+      if (this.name === 'boards' && value.snapshot?.excalidraw) {
+        const scene = value.snapshot.excalidraw
+        const elements = scene.scenes[scene.pageId].elements
+        ;(window as any).paperStack = elements.filter((e: any) =>
+          !e.isDeleted && e.customData?.rightoo?.shape?.type === 'note' && !e.containerId
+        ).map((e: any) => ({
+          text: elements.find((label: any) => !label.isDeleted && label.containerId === e.id)?.text,
+          x: e.x,
+        }))
+      }
+      return put.call(this, value, ...args)
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  await page.locator('.board-title').click()
+  await page.getByRole('button', { name: '新建空白画布' }).click()
+  await page.getByLabel('画布名称').fill('桌面')
+  await page.getByRole('button', { name: '创建画布', exact: true }).click()
+  await expect(page.locator('.board-title')).toContainText('桌面')
+  const note = page.getByRole('navigation', { name: '画布工具' }).getByRole('button', { name: '便签', exact: true })
+  const stack = () => page.evaluate(() => (window as any).paperStack as {text: string; x: number}[] || [])
+  for (const [x, name] of [[680,'甲'], [770,'乙']] as const) {
+    const box = (await note.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x, 440, { steps: 8 })
+    await page.mouse.up()
+    await page.locator('textarea.excalidraw-wysiwyg').fill(name)
+    await page.keyboard.press('Escape')
+  }
+  await expect.poll(async () => (await stack()).map(n => n.text)).toEqual(['甲','乙'])
+  const initial = (await stack())[0].x
+  await page.mouse.click(1100, 610)
+  await page.mouse.move(640, 445)
+  await page.mouse.down()
+  await expect(page.locator('[data-canvas-paper-material]')).toHaveAttribute('data-paper-lift', 'raised')
+  await page.mouse.move(685, 454, { steps: 7 })
+  await page.mouse.up()
+  await expect.poll(async () => (await stack()).map(n => n.text)).toEqual(['乙','甲'])
+  await expect.poll(async () => (await stack())[1].x).toBeGreaterThan(initial + 30)
+  await expect(page.locator('[data-canvas-paper-material]')).toHaveAttribute('data-paper-lift', 'resting')
+  await page.reload()
+  await page.waitForFunction(() => !!(window as any).thinkshaper?.workspace)
+  await page.locator('canvas.interactive').waitFor()
+  await page.mouse.click(732, 445)
+  const selection = page.getByRole('group', { name: '选中对象' })
+  await selection.getByRole('button', { name: '文档视图' }).click()
+  await expect(page.getByRole('dialog').locator('.document-prose')).toHaveText('甲')
 })

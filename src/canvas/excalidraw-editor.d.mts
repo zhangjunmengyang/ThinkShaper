@@ -28,6 +28,7 @@ export class ExcalidrawEditor {
   fonts: { loadRequiredFontsForCurrentPage(): Promise<unknown> }
   receive(elements: readonly ExcalidrawElement[], state: AppState, files: BinaryFiles): void
   arrangeShape(id: string, action: string): void
+  pickUp(elementId: string, nativeGesture: boolean): void
   getContainer(): HTMLElement
   getCurrentPageId(): TLPageId
   getPage(id: string): { id: string; name: string } | undefined
@@ -67,6 +68,7 @@ export class ExcalidrawEditor {
   updateViewportScreenBounds(container?: HTMLElement): void
   pageToScreen(point: { x: number; y: number }): { x: number; y: number }
   screenToPage(point: { x: number; y: number }): { x: number; y: number }
+  getPointInShapeSpace(shape: TLShape, point: {x: number; y: number}): {x: number; y: number}
   getShapePageBounds(id: string | TLShape): Box | null
   getShapeAtPoint(point: { x: number; y: number }): TLShape | undefined
   getCurrentPageBounds(): Box | null

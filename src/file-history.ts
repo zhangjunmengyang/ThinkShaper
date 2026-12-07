@@ -64,6 +64,7 @@ function sameFile(a?: StoredFile, b?: StoredFile) {
   return (
     a.entry.path === b.entry.path &&
     a.entry.kind === b.entry.kind &&
+    (a.shape.meta.workspaceMarkdown ?? '') === (b.shape.meta.workspaceMarkdown ?? '') &&
     (a.shape.meta.workspaceDescription || '') ===
       (b.shape.meta.workspaceDescription || '') &&
     a.entry.description === b.entry.description &&

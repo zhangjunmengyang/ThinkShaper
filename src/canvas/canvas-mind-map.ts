@@ -7,6 +7,7 @@ export type Topic = {
   parent: string | null
   title: string
   folded?: boolean
+  body?: string
 }
 export type Relation = 'child' | 'sibling' | 'parent'
 export type DropPosition = 'inside' | 'before' | 'after'

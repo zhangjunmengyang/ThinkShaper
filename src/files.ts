@@ -5,6 +5,8 @@ import { createShapeId, toRichText } from './canvas/canvas-engine'
 import { textFromRichText } from './canvas/canvas-geometry.mjs'
 import type { Topic } from './canvas/canvas-mind-map'
 import { saveMindMap, layoutMindMap } from './canvas/canvas-mind-map'
+import { outlineText, replaceBranchMarkdown } from './topic-document'
+export { outlineText } from './topic-document'
 export type Entry = {
   id: string
   path: string
@@ -49,21 +51,6 @@ const safe = (s: string) =>
     .trim()
     .replace(/[\\/:\u0000-\u001f]/g, '-')
     .slice(0, 96)
-export function outlineText(topics: Topic[]) {
-  const children = Map.groupBy(topics, (n) => n.parent)
-  const lines: string[] = []
-  const stack = (children.get(null) ?? []).map((n) => ({ n, level: 0 }))
-  const seen = new Set<string>()
-  while (stack.length) {
-    const { n, level } = stack.pop()!
-    if (seen.has(n.id)) continue
-    seen.add(n.id)
-    lines.push(level ? '  '.repeat(level - 1) + '- ' + n.title : '# ' + n.title)
-    for (const child of (children.get(n.id) ?? []).toReversed())
-      stack.push({ n: child, level: level + 1 })
-  }
-  return lines.join('\n')
-}
 export function parseOutline(input: string, title?: string): Topic[] {
   const lines = input
     .trim()
@@ -85,6 +72,10 @@ export function parseOutline(input: string, title?: string): Topic[] {
   let section = 0
   if (lines.length > 600)
     throw Error('单张导图最多支持 600 行，请选取章节后再生成')
+  if (/^#\s+/.test(input.trimStart()) || /^\s*>/m.test(input)) {
+    const markdown = title ? '# ' + title + '\n' + input : input
+    return replaceBranchMarkdown(topics, root.id, markdown)
+  }
   for (const line of lines) {
     const value = line.trim(),
       heading = value.match(/^(#{1,6})\s+(.+)/),
@@ -271,7 +262,7 @@ export function editEntry(editor: Editor, item: Entry, value: string) {
     saveMindMap(
       editor,
       item.id,
-      parseOutline(value),
+      replaceBranchMarkdown(shape.props.topics as Topic[], (shape.props.topics as Topic[]).find(t => !t.parent)!.id, value),
       layoutMindMap(shape.props.topics as Topic[]),
     )
     return
@@ -294,4 +285,34 @@ export function editEntry(editor: Editor, item: Entry, value: string) {
       },
     })
   }
+}
+
+export function usesTextContent(item: Entry, shape: TLShape) {
+  if (item.kind === 'note') return true
+  if (item.kind !== 'file') return false
+  const mime = item.data?.match(/^data:([^;,]*)/)?.[1]
+  if (mime?.startsWith('text/')) return true
+  if (mime && mime !== 'application/octet-stream') return false
+  const original = (shape.meta.attachment as { name?: string } | undefined)?.name
+  return /\.(md|markdown|txt|log|csv)$/i.test(original ?? item.name)
+}
+
+export function objectMarkdown(shape: TLShape, item: Entry, topic?: string): string {
+  if (item.kind === 'map') return outlineText(shape.props.topics as Topic[], topic)
+  if (topic) throw Error('此对象没有导图主题')
+  if (usesTextContent(item, shape)) return item.text
+  return typeof shape.meta.workspaceMarkdown === 'string' ? shape.meta.workspaceMarkdown
+    : item.kind === 'file' ? item.text : ''
+}
+
+export function writeObjectMarkdown(editor: Editor, item: Entry, content: string, topic?: string) {
+  const shape = editor.getShape(item.id)
+  if (!shape || shape.isLocked || editor.getInstanceState().isReadonly) throw Error('文档当前不可编辑')
+  if (objectMarkdown(shape, item, topic) === content) return
+  if (item.kind === 'map') {
+    const topics = shape.props.topics as Topic[]
+    const id = topic ?? topics.find(t => !t.parent)!.id
+    saveMindMap(editor, item.id, replaceBranchMarkdown(topics, id, content), layoutMindMap(topics))
+  } else if (usesTextContent(item, shape)) editEntry(editor, item, content)
+  else editor.updateShape({ id: item.id, type: shape.type, meta: { workspaceMarkdown: content } })
 }

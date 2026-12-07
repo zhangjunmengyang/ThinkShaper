@@ -12,6 +12,9 @@ import {
   entries,
   parseOutline,
   editEntry,
+  objectMarkdown,
+  writeObjectMarkdown,
+  usesTextContent,
   projectEntries,
   cleanDescription,
   canvasDescription,
@@ -125,6 +128,7 @@ export function applyFile(editor: Editor, id: string, file?: StoredFile) {
       meta: {
         ...shape.meta,
         workspaceDescription: shape.meta.workspaceDescription || '',
+        workspaceMarkdown: shape.meta.workspaceMarkdown ?? null,
         sourceId: shape.meta.sourceId ?? '',
         sourceName: shape.meta.sourceName ?? '',
         sourceRevision: shape.meta.sourceRevision ?? null,
@@ -375,7 +379,7 @@ export function createWorkspaceTools(
       offset?: number
       limit?: number
       expect?: string
-      scope?: 'outline' | 'source' | 'metadata' | 'content'
+      scope?: 'outline' | 'source' | 'metadata' | 'content' | 'markdown'
       topic?: string
       cursor?: string
     }) {
@@ -412,6 +416,28 @@ export function createWorkspaceTools(
         readPaths.set(item.path, item.id)
       }
       const shape = old?.file.shape ?? editor.getShape(item.id)
+      if (scope === 'markdown' || (topic && scope === 'content')) {
+        if (!shape) throw Error('文档不存在')
+        return pageText(objectMarkdown(shape, item, topic), {
+          view: 'markdown', ref: item.id, topic, path: short(item.path), etag: tag,
+        }, offset, limit)
+      }
+      if (scope === 'metadata' && topic) {
+        const topics = shape?.props.topics as Topic[] | undefined
+        const node = topics?.find(t => t.id === topic)
+        if (!node || !topics) throw Error('主题已移除')
+        const children = topics.filter(t => t.parent === topic)
+        const meta = {
+          view: 'metadata', ref: item.id, topic, parent: node.parent, etag: tag,
+          name: short(node.title, 44),
+          description: short(cleanDescription(node.body?.slice(0, 400) || children.slice(0, 3).map(t => t.title).join('、') || node.title), 52),
+          children: children.length, source: shape?.meta.sourceId || undefined,
+          expand: "read({path:ref,scope:'outline',topic})",
+          markdown: "read({path:ref,scope:'markdown',topic})",
+        }
+        return bytes(meta) <= toolReplyBytes ? meta :
+          pageText(JSON.stringify(meta), {view:'metadata', encoding:'json', etag:tag}, offset, limit)
+      }
       if (scope === 'metadata') {
         // Older history records predate descriptions. Project their stored shape, never the live revision.
         const description =
@@ -438,6 +464,9 @@ export function createWorkspaceTools(
                 : item.data && !item.text
                   ? "read({path:ref,scope:'source'})"
                   : "read({path:ref,scope:'content'})",
+          markdown: item.kind === 'map'
+            ? "read({path:ref,scope:'markdown',topic})"
+            : "read({path:ref,scope:'markdown'})",
           descriptionSource: shape?.meta.workspaceDescription
             ? 'custom'
             : 'auto',
@@ -628,12 +657,16 @@ export function createWorkspaceTools(
       description,
       from,
       expect,
+      topic,
+      format,
     }: {
       path: string
       content?: string
       description?: string
       from?: string
       expect?: string
+      topic?: string
+      format?: 'markdown'
     }) {
       return change(async () => {
         const existing = lookup(path)
@@ -641,6 +674,14 @@ export function createWorkspaceTools(
         pathParts(path)
         if (!existing && !from && (expect || readPaths.has(path))) throw stale()
         if (existing) await check(path, expect)
+        if (topic || format === 'markdown') {
+          if (!existing || from || typeof content !== 'string' || description !== undefined)
+            throw Error('请指定已有文档及其 Markdown 正文')
+          return () => {
+            writeObjectMarkdown(editor, existing, content, topic)
+            return { ref: existing.id, topic }
+          }
+        }
         if (description !== undefined && typeof description !== 'string')
           throw Error('描述必须是文字')
         const metadata =
@@ -699,10 +740,7 @@ export function createWorkspaceTools(
           existing &&
           !value &&
           content !== undefined &&
-          (!['map', 'note', 'file'].includes(existing.kind) ||
-            (existing.kind === 'file' &&
-              !existing.text &&
-              !/\.(md|txt|csv)$/i.test(existing.name)))
+          existing.kind !== 'map' && !usesTextContent(existing, editor.getShape(existing.id)!)
         )
           throw Error('此文件不能写入文字')
         return () => {
@@ -793,7 +831,7 @@ export function createWorkspaceTools(
     }) {
       return change(async () => {
         const item = await check(path, expect)
-        if (!['note', 'map', 'file'].includes(item.kind))
+        if (item.kind !== 'map' && !usesTextContent(item, editor.getShape(item.id)!))
           throw Error('请选择文字文件')
         if (
           !old ||

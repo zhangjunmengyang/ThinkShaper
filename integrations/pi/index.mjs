@@ -70,10 +70,10 @@ export function canvasTools(workspace) {
     tool(
       'read',
       '按需读取画布文件',
-      '默认 metadata。content 分段读文字，outline 逐层读导图，source 分段取原件。用返回的 etag 和下一页起点续读。路径可用稳定 ref，画布元数据用 "."。',
+      '默认 metadata。outline 逐层读导图，markdown 读对象文档，可传 outline 返回的 topic ref 仅读该分支。content 分段读文字，source 分段取原件。用 etag 和下一页起点续读。',
       {
         path: string,
-        scope: optional(choice('metadata', 'outline', 'content', 'source')),
+        scope: optional(choice('metadata', 'outline', 'content', 'source', 'markdown')),
         topic: optional(string),
         cursor: optional(string),
         offset: optional(integer),
@@ -106,12 +106,14 @@ export function canvasTools(workspace) {
     tool(
       'write',
       '保存文件或恢复版本',
-      '按读取的 expect 更新文字或描述。from 为来源引用，可附 @版本号 以复制或恢复文件。',
+      '按读取的 expect 更新文字或描述。format=markdown 写对象文档，可传 topic 只改指定分支。from 可附 @版本号 以复制或恢复文件。',
       {
         path: string,
         content: optional(string),
         description: optional(string),
         from: optional(string),
+        format: optional(choice('markdown')),
+        topic: optional(string),
         expect: optional(string),
       },
       [],

@@ -8,6 +8,8 @@ import {
   type KeyboardEvent,
 } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import { createPortal } from 'react-dom'
+import { FileText } from 'lucide-react'
 
 import { canvasWorkArea } from '../canvas-commands'
 import type { Editor } from './canvas-engine'
@@ -38,6 +40,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
   interactive,
   hint,
   onHint,
+  onRead,
 }: {
   editor: Editor
   element: ExcalidrawElement
@@ -47,6 +50,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
   interactive: boolean
   hint: Drop | null
   onHint: (hint: Drop | null) => void
+  onRead: (id: string, topic?: string) => void
 }) {
   const id = element.id.startsWith('shape:')
     ? element.id
@@ -96,6 +100,22 @@ export const CanvasMindMap = memo(function CanvasMindMap({
     }
   }, [editing])
   const revealSelection = useRef(false)
+  useLayoutEffect(() => {
+    const el = svg.current
+    const reveal = (event: Event) => {
+      const key = (event as CustomEvent<string>).detail || root.topic.id
+      if (!layout.byId.has(key)) return
+      const ancestors = new Set<string>()
+      let parent = layout.byId.get(key)?.topic.parent
+      while (parent) { ancestors.add(parent); parent = layout.byId.get(parent)?.topic.parent }
+      if (topics.some(t => t.folded && ancestors.has(t.id)) && editable())
+        commit(topics.map(t => ancestors.has(t.id) ? { ...t, folded: false } : t))
+      revealSelection.current = true
+      activate(key)
+    }
+    el?.addEventListener('thinkshaper:reveal-topic', reveal)
+    return () => el?.removeEventListener('thinkshaper:reveal-topic', reveal)
+  }, [layout, editor, interactive, root])
   const activeId = selected.at(-1)
   useLayoutEffect(() => {
     const box = activeId && layout.byId.get(activeId)
@@ -244,6 +264,10 @@ export const CanvasMindMap = memo(function CanvasMindMap({
       onPointerCancel={gesture.cancel}
       onLostPointerCapture={gesture.cancel}
     >
+      {interactive && !editing && !gesture.drag && !boxed && selected.length === 1 &&
+        createPortal(<div className="floating selection-tools topic-document-action">
+          <button onPointerDown={e => e.preventDefault()} onClick={() => onRead(id, selected[0])}>
+            <FileText size={15} />文档视图</button></div>, editor.getContainer())}
       {layout.boxes.map((box) => {
         const parent = box.topic.parent && layout.byId.get(box.topic.parent)
         if (!parent) {
@@ -310,6 +334,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               const keepBox = boxed?.includes(topic.id)
               if (!keepBox) activate(topic.id)
               const items: MenuAction[] = [
+                { id: 'open', label: '打开节点文档', run: () => onRead(id, topic.id) },
                 {
                   id: 'edit',
                   label: '编辑主题',

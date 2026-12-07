@@ -121,6 +121,46 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
     const elements = arrangeScene[action](this.elements, state)
     this.api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   }
+  pickUp(elementId, nativeGesture) {
+    const state = this.api.getAppState()
+    if (this.readonly || state.viewModeEnabled || state.activeTool.type !== 'selection') return
+    const scene = this.api.getSceneElementsIncludingDeleted()
+    const hit = scene.find(e => e.id === elementId && !e.isDeleted)
+    if (!hit || hit.locked || hit.type === 'frame') return
+    const selection = nativeGesture && state.selectedElementIds[hit.id]
+      ? state.selectedElementIds : { [hit.id]: true }
+    const scopes = new Map()
+    const higherFrames = new Set()
+    let higherContent = false
+    // A selected stack moves together within each frame. Skip already-front
+    // objects so picking them up again creates neither a save nor an undo step.
+    for (let i = scene.length - 1; i >= 0; i--) {
+      const e = scene[i]
+      if (e.isDeleted || e.type === 'frame' || e.containerId) continue
+      if (!selection[e.id] || e.locked) {
+        higherFrames.add(e.frameId)
+        higherContent = true
+        continue
+      }
+      const scope = scopes.get(e.frameId) ?? { ids: {}, move: false }
+      scope.ids[e.id] = true
+      scope.move ||= e.frameId ? higherFrames.has(e.frameId) : higherContent
+      scopes.set(e.frameId, scope)
+    }
+    let elements = scene
+    for (const scope of scopes.values()) {
+      if (!scope.move) continue
+      // Excalidraw assigns fractional indices in place. Keep the live objects
+      // intact until updateScene records the new order, including bound labels.
+      const input = elements.map(e => scope.ids[e.containerId || e.id] ? { ...e } : e)
+      elements = arrangeScene.bringToFront(input, { ...state, selectedElementIds: scope.ids })
+    }
+    if (elements !== scene)
+      this.api.updateScene({
+        elements,
+        captureUpdate: nativeGesture ? CaptureUpdateAction.EVENTUALLY : CaptureUpdateAction.IMMEDIATELY
+      })
+  }
   getContainer() {
     return this.container
   }
