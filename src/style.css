@@ -1700,3 +1700,20 @@ header .icon svg {
 .file-conflict button,.compact-action,.path-editor button { background:white; border:1px solid var(--line); border-radius:7px; padding:5px 9px; font-size:12px; }
 .path-editor { display:flex; gap:5px; }
 .path-editor input { flex:1; min-width:0; }
+
+.metadata-dialog label { display:block; margin:12px 0 5px; color:var(--mute); font-size:12px; }
+.metadata-dialog textarea, .description-editor textarea { width:100%; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:inherit; font-size:13px; line-height:1.5; color:var(--ink); }
+.file-description { display:flex; align-items:flex-start; gap:8px; margin:8px 0 16px; }
+.file-description p, .agent-purpose { margin:0; font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.file-description p { align-self:center; }
+.file-description .icon { flex:none; color:var(--mute); }
+.description-editor { margin:8px 0 14px; }
+.description-editor div { display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:5px; font-size:12px; }
+.agent-description { display:block; margin-top:3px; line-height:1.5; }
+
+.agent-row { display:flex; align-items:center; border-bottom:1px solid var(--line); }
+.agent-row button { border-bottom:0; }
+.agent-row .row-info { flex:none; width:28px; height:28px; padding:0; justify-content:center; color:var(--mute); }
+.agent-metadata { display:grid; justify-items:start; gap:8px; }
+.agent-metadata code { color:var(--mute); font-size:12px; overflow-wrap:anywhere; }
+.agent-metadata p { font-size:14px; line-height:1.65; margin:0; }

@@ -38,7 +38,7 @@ PLAYWRIGHT_CHANNEL=chrome npm test
 
 ## Agent 文件视图
 
-点左栏文件夹，打开 **Agent 视图**。首屏显示种类、数量和一页入口。点文件夹进入下一层，点导图展开直属分支，点文本分段读正文。右侧数字是本次工具返回的紧凑 JSON 实际字节数。每页最多 1,400 个 UTF-8 字节，包括元信息、路径和游标。模型的分词器决定具体 token 数。
+点左栏文件夹，打开 **Agent 视图**。首屏显示画布名称、用途和一页文件入口。每项都有稳定引用、名称、类型和短描述。新建画布可填用途；留空时随内容生成。便签取文字摘要，导图取一级分支，目录列直属内容，未解析的媒体标明文件格式。文件详情里的铅笔可修改描述；清空后恢复自动生成。点击文件旁的信息按钮可单独查看描述、来源及版本；点文件夹进入下一层，点导图展开直属分支，点文本分段读正文。右侧数字是本次工具返回的紧凑 JSON 实际字节数。每页最多 1,400 个 UTF-8 字节，包括元信息、路径和游标。模型的分词器决定具体 token 数。
 
 浏览器中的六个工具和文件面板操作同一张画布。社区扩展可以在当前页面调用接口。以下示例使用浏览器控制台。
 
@@ -47,6 +47,7 @@ const fs = window.thinkshaper.workspace('社区扩展')
 const map = await fs.list()
 const page = await fs.list({ kind: 'map' })
 const file = page.items[0]
+const info = await fs.read({ path: file.ref, scope: 'metadata' })
 const branches = await fs.read({ path: file.ref, scope: 'outline' })
 const children = await fs.read({ path: file.ref, scope: 'outline', topic: branches.items[0].ref })
 ```
@@ -54,13 +55,15 @@ const children = await fs.read({ path: file.ref, scope: 'outline', topic: branch
 | 工具 | 用法 |
 | --- | --- |
 | `list` | 用 `path`、`depth`、`kind`、`match`、`by`、`since` 或 `color` 缩小范围。用相同条件和返回的 `next` 作为 `cursor` 继续。 |
-| `read` | 用路径或稳定的 `ref` 读取正文、作者、版本标识和来源。用 `offset: nextOffset` 和 `expect: etag` 续读。附件默认返回元信息，显式传 `scope: 'source'` 可分段取原件的 data URL。 |
-| `write` | `{path, content}` 创建或替换文字。`{path, from: '文件引用@版本号'}` 恢复历史文件。新卡放到空处。 |
+| `read` | 用 `scope: 'metadata'` 单独读取名称、描述、描述来源（自动或自填）、类型、版本及可用的来源和修改记录。画布自身用 `path: '.'`。超长元数据以标有 `encoding: 'json'` 的正文片段返回，按 `nextOffset` 续读。用路径或稳定的 `ref` 读取正文。用 `offset: nextOffset` 和 `expect: etag` 续读。附件默认返回元信息，显式传 `scope: 'source'` 可分段取原件的 data URL。 |
+| `write` | `{path, content, description?}` 创建或替换文字。`{path, description, expect}` 单独更新描述，也适用于目录和附件。`{path, from: '文件引用@版本号'}` 恢复历史文件。新卡放到空处。 |
 | `edit` | `{path, old, new}` 替换唯一匹配的原文。`replaceAll: true` 替换全部匹配。 |
 | `move` | `{from, to}` 改名或移入文件夹，引用 ID 和历史随卡保留。 |
 | `delete` | `{path}` 删除文件或文件夹。版本历史可以找回之前的文件。 |
 
 修改已有文件前先用同一客户端读取，也可显式传回读到的 `expect`。版本过期会提示重读。两个窗口各自写成的草稿发生冲突时，可在版本历史里并排选择。采用旧内容会保留其他历史版本。用 `list({path, history:true})` 浏览修改，`read({path, version})` 读取当时的正文。
+
+导出文件夹 ZIP 时，根目录的 `.thinkshaper/canvas.json` 给出画布用途与索引位置，`files.jsonl` 每行记录一个文件的元数据。遇到同名目录时，索引目录追加 `-index`。
 
 ## 思维导图快捷键
 

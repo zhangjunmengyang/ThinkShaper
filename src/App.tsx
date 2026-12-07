@@ -49,6 +49,7 @@ import { createMindMap } from './canvas/canvas-mind-map'
 import type { Editor } from './canvas/canvas-engine'
 import { canvasPalette } from './canvas/canvas-palette'
 import { prepareCanvasSnapshot } from './canvas/excalidraw-persistence.mjs'
+import { cleanDescription, descriptionLimit } from './files'
 import { Library, templates } from './Library'
 import { Conversation } from './Conversation'
 import { Intake } from './Intake'
@@ -57,7 +58,7 @@ import { Outline } from './Outline'
 import { Selection } from './Selection'
 import { exportBoard } from './export-board'
 type Panel = 'chat' | 'files' | 'outline' | null
-type Modal = 'library' | 'intake' | 'help' | 'rename' | null
+type Modal = 'library' | 'intake' | 'help' | 'rename' | 'create' | null
 type Tool =
   | 'selection'
   | 'hand'
@@ -129,6 +130,8 @@ export function App() {
     [chosen, setChosen] = useState<string[]>([]),
     [focus, setFocus] = useState(false),
     [rename, setRename] = useState(''),
+    [purpose, setPurpose] = useState(''),
+    [templateIndex, setTemplateIndex] = useState<number>(),
     [notice, setNotice] = useState(''),
     [fatal, setFatal] = useState(''),
     [dragging, setDragging] = useState(false),
@@ -259,6 +262,13 @@ export function App() {
     void Promise.resolve()
       .then(work)
       .catch((e) => notify(e instanceof Error ? e.message : '操作失败'))
+  }
+  function createDialog(i?: number) {
+    setTemplateIndex(i)
+    setRename(i === undefined ? '未命名画布' : templates[i].name)
+    setPurpose(i === undefined ? '' : templates[i].description)
+    setMenu(null)
+    setModal('create')
   }
   function openLibrary() {
     setMenu(null)
@@ -422,19 +432,20 @@ export function App() {
               <LayoutGrid />
               我的画布
             </button>
-            <button onClick={() => run(() => switchBoard(newBoard()))}>
+            <button onClick={() => createDialog()}>
               <Plus />
               新建空白画布
             </button>
             <button
               onClick={() => {
                 setRename(session.board.title)
+                setPurpose(session.board.description || '')
                 setModal('rename')
                 setMenu(null)
               }}
             >
               <FilePenLine />
-              重命名
+              名称与描述
             </button>
             <button
               onClick={() =>
@@ -474,7 +485,11 @@ export function App() {
         )}
         <span className="save-state" title={session?.status}>
           <i />
-          {session?.status === '已保存' ? '已存到本机' : session?.status}
+          {!editor
+            ? '正在打开'
+            : session?.status === '已保存'
+              ? '已存到本机'
+              : session?.status}
         </span>
         <div data-popover>
           <button
@@ -668,14 +683,7 @@ export function App() {
         <Library
           active={session.board.id}
           onClose={closeOverlays}
-          onCreate={(i) =>
-            run(() =>
-              switchBoard(
-                newBoard(i === undefined ? undefined : templates[i].name),
-                i,
-              ),
-            )
-          }
+          onCreate={createDialog}
           onOpen={(id) =>
             run(async () => {
               if (id === session.board.id) {
@@ -692,20 +700,34 @@ export function App() {
       {modal === 'intake' && editor && (
         <Intake editor={editor} onClose={closeOverlays} onNotice={notify} />
       )}
-      {modal === 'rename' && session && (
+      {(modal === 'rename' || modal === 'create') && session && (
         <div className="veil">
           <form
-            className="dialog floating"
+            className="dialog floating metadata-dialog"
+            role="dialog"
+            aria-label={modal === 'create' ? '新建画布' : '画布信息'}
             onSubmit={(e) => {
               e.preventDefault()
               if (rename.trim()) {
-                session.change({ title: rename.trim() })
-                closeOverlays()
+                if (modal === 'create')
+                  run(() =>
+                    switchBoard(
+                      newBoard(rename.trim(), purpose),
+                      templateIndex,
+                    ),
+                  )
+                else {
+                  session.change({
+                    title: rename.trim(),
+                    description: cleanDescription(purpose),
+                  })
+                  closeOverlays()
+                }
               }
             }}
           >
             <header>
-              <strong>重命名画布</strong>
+              <strong>{modal === 'create' ? '新建画布' : '画布信息'}</strong>
               <button
                 type="button"
                 className="icon"
@@ -715,7 +737,9 @@ export function App() {
                 <X />
               </button>
             </header>
+            <label htmlFor="board-name">名称</label>
             <input
+              id="board-name"
               autoFocus
               aria-label="画布名称"
               value={rename}
@@ -723,8 +747,18 @@ export function App() {
               onFocus={(e) => e.target.select()}
               onChange={(e) => setRename(e.target.value)}
             />
+            <label htmlFor="board-purpose">描述</label>
+            <textarea
+              id="board-purpose"
+              aria-label="画布描述"
+              placeholder="这张画布用来做什么？留空时按内容生成。"
+              maxLength={descriptionLimit}
+              rows={2}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+            />
             <button className="solid" disabled={!rename.trim()}>
-              保存
+              {modal === 'create' ? '创建画布' : '保存'}
             </button>
           </form>
         </div>

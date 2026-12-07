@@ -64,6 +64,9 @@ function sameFile(a?: StoredFile, b?: StoredFile) {
   return (
     a.entry.path === b.entry.path &&
     a.entry.kind === b.entry.kind &&
+    (a.shape.meta.workspaceDescription || '') ===
+      (b.shape.meta.workspaceDescription || '') &&
+    a.entry.description === b.entry.description &&
     a.entry.text === b.entry.text &&
     a.entry.data === b.entry.data &&
     a.shape.props.color === b.shape.props.color &&
@@ -191,6 +194,10 @@ export function mergeBoards(
     : [...disk.messages, ...draft.messages.slice(base.messages.length)]
   return {
     ...disk,
+    description:
+      base.description === draft.description
+        ? disk.description
+        : draft.description,
     title: base.title === draft.title ? disk.title : draft.title,
     messages,
     conflicts: [...conflicts.values()],

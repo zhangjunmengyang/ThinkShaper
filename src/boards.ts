@@ -7,11 +7,13 @@ import {
   type FileVersion,
 } from './file-history'
 import { createNonSecureContextUuid as uuid } from './canvas/uuid'
+import { cleanDescription } from './files'
 export type Camera = { x: number; y: number; z: number }
 export type Message = { role: 'user' | 'assistant'; text: string }
 export type Board = {
   id: string
   title: string
+  description?: string
   commitId?: string
   conflicts?: Conflict[]
   revision: number
@@ -20,9 +22,10 @@ export type Board = {
   camera?: Camera
   messages: Message[]
 }
-export const newBoard = (title = '未命名画布'): Board => ({
+export const newBoard = (title = '未命名画布', description = ''): Board => ({
   id: uuid(),
   title,
+  description: cleanDescription(description),
   revision: 0,
   updated: Date.now(),
   messages: [],
@@ -321,7 +324,15 @@ export class BoardSession {
   }
   change(
     patch: Partial<
-      Pick<Board, 'title' | 'snapshot' | 'camera' | 'messages' | 'conflicts'>
+      Pick<
+        Board,
+        | 'title'
+        | 'description'
+        | 'snapshot'
+        | 'camera'
+        | 'messages'
+        | 'conflicts'
+      >
     >,
   ) {
     if (
@@ -441,8 +452,20 @@ export async function initialBoard() {
       if (
         !saved ||
         !equivalent(
-          [draft.title, draft.messages, draft.snapshot, draft.conflicts],
-          [saved.title, saved.messages, saved.snapshot, saved.conflicts],
+          [
+            draft.title,
+            draft.description,
+            draft.messages,
+            draft.snapshot,
+            draft.conflicts,
+          ],
+          [
+            saved.title,
+            saved.description,
+            saved.messages,
+            saved.snapshot,
+            saved.conflicts,
+          ],
         )
       ) {
         if (
@@ -483,6 +506,7 @@ export function readBoardFile(text: string, name: string): Board {
       typeof raw.title === 'string'
         ? raw.title
         : name.replace(/\.(thinkshaper|json)$/i, ''),
+      cleanDescription(raw.description),
     ),
     snapshot,
     ...(camera &&

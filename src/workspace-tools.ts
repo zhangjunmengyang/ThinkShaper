@@ -8,9 +8,23 @@ import {
 import type { Editor } from './canvas/canvas-engine'
 import { createShapeId, toRichText } from './canvas/canvas-engine'
 import type { Topic } from './canvas/canvas-mind-map'
-import { entries, editEntry, type Entry } from './files'
+import {
+  entries,
+  editEntry,
+  projectEntries,
+  cleanDescription,
+  canvasDescription,
+  type Entry,
+} from './files'
 import type { StoredFile } from './file-history'
-import { short, stamp, pageRows, pageText } from './tool-budget'
+import {
+  bytes,
+  toolReplyBytes,
+  short,
+  stamp,
+  pageRows,
+  pageText,
+} from './tool-budget'
 
 type Query = {
   path?: string
@@ -107,6 +121,10 @@ export function applyFile(editor: Editor, id: string, file?: StoredFile) {
   if (current)
     editor.updateShape({
       ...shape,
+      meta: {
+        ...shape.meta,
+        workspaceDescription: shape.meta.workspaceDescription || '',
+      },
       id,
       parentId: parent,
       x: current.x,
@@ -195,7 +213,13 @@ export function createWorkspaceTools(
     queue = work.catch(() => {})
     return work
   }
-  type DirectoryRow = { ref: string; path: string; kind: Entry['kind'] }
+  type DirectoryRow = {
+    ref: string
+    name: string
+    path: string
+    kind: Entry['kind']
+    description: string
+  }
   let directory:
     | { key: string; rows: DirectoryRow[]; header: Record<string, unknown> }
     | undefined
@@ -291,7 +315,7 @@ export function createWorkspaceTools(
                 ? (h?.time || 0) >= after
                 : (h?.revision || 0) > Number(q.since))) &&
             (!q.match ||
-              (e.path + ' ' + e.text.slice(0, 2000))
+              (e.path + ' ' + e.description + ' ' + e.text.slice(0, 2000))
                 .toLowerCase()
                 .includes(q.match.toLowerCase()))
           )
@@ -306,16 +330,27 @@ export function createWorkspaceTools(
         key,
         rows: matched.map((e) => ({
           ref: e.id,
+          name: short(e.name, 36),
           path: short(e.path),
           kind: e.kind,
+          get description() {
+            return short(e.description, 40)
+          },
         })),
         header: overview
           ? {
               view: 'map',
+              canvas: {
+                name: short(session.board.title || '未命名画布', 32),
+                description: short(
+                  canvasDescription(session.board.description, all),
+                  48,
+                ),
+              },
               files: all.length,
               counts,
               version: session.board.revision,
-              expand: 'list({path:ref}) / read({path:ref})',
+              expand: "read({path:ref,scope:'metadata'}) / list({path:ref})",
             }
           : { view: 'directory' },
       }
@@ -336,11 +371,32 @@ export function createWorkspaceTools(
       offset?: number
       limit?: number
       expect?: string
-      scope?: 'outline' | 'source'
+      scope?: 'outline' | 'source' | 'metadata'
       topic?: string
       cursor?: string
     }) {
       await session.refresh()
+      if (path === '.' && scope === 'metadata' && version === undefined) {
+        const b = session.board
+        const metadata = {
+          view: 'metadata',
+          kind: 'canvas',
+          ref: b.id,
+          name: b.title,
+          description: canvasDescription(b.description, files()),
+          descriptionSource: b.description ? 'custom' : 'auto',
+          revision: b.revision,
+          updated: b.updated,
+        }
+        return bytes(metadata) <= toolReplyBytes
+          ? metadata
+          : pageText(
+              JSON.stringify(metadata),
+              { view: 'metadata', encoding: 'json' },
+              offset,
+              limit,
+            )
+      }
       const old = version !== undefined ? await past(path, version) : undefined
       const item = old?.file.entry || lookup(path)
       if (!item) throw Error('文件不存在')
@@ -350,6 +406,56 @@ export function createWorkspaceTools(
       if (!old) {
         seen.set(item.id, tag)
         readPaths.set(item.path, item.id)
+      }
+      const shape = old?.file.shape ?? editor.getShape(item.id)
+      if (scope === 'metadata') {
+        // Older history records predate descriptions. Project their stored shape, never the live revision.
+        const description =
+          item.description ??
+          (item.kind === 'folder'
+            ? '历史文件夹'
+            : shape &&
+              projectEntries(
+                [shape],
+                old?.file.asset ? { [old.file.asset.id]: old.file.asset } : {},
+              )[0]?.description)
+        const metadata = {
+          view: 'metadata',
+          ref: item.id,
+          path: item.path,
+          name: item.name,
+          kind: item.kind,
+          description,
+          expand:
+            item.kind === 'folder'
+              ? 'list({path:ref})'
+              : item.kind === 'map'
+                ? "read({path:ref,scope:'outline'})"
+                : item.data && !item.text
+                  ? "read({path:ref,scope:'source'})"
+                  : 'read({path:ref})',
+          descriptionSource: shape?.meta.workspaceDescription
+            ? 'custom'
+            : 'auto',
+          source: shape?.meta.sourceId || undefined,
+          sourceName:
+            shape?.meta.sourceName ||
+            (shape?.meta.attachment as { name?: string } | undefined)?.name ||
+            undefined,
+          mime: item.data?.slice(0, 100).match(/^data:([^;,]+)/)?.[1],
+          etag: tag,
+          revision: m?.revision ?? 0,
+          by: m?.actor,
+          updated: m?.time,
+        }
+        return bytes(metadata) <= toolReplyBytes
+          ? metadata
+          : pageText(
+              JSON.stringify(metadata),
+              { view: 'metadata', encoding: 'json', etag: tag },
+              offset,
+              limit,
+            )
       }
       if (item.kind === 'folder')
         return pageText(
@@ -363,7 +469,6 @@ export function createWorkspaceTools(
           },
           0,
         )
-      const shape = old?.file.shape ?? editor.getShape(item.id)
       if (scope === 'outline' && item.kind === 'map') {
         const topics = shape?.props.topics as Topic[],
           parent = topic || topics.find((t) => t.parent === null)?.id
@@ -425,11 +530,13 @@ export function createWorkspaceTools(
     write({
       path,
       content,
+      description,
       from,
       expect,
     }: {
       path: string
       content?: string
+      description?: string
       from?: string
       expect?: string
     }) {
@@ -439,7 +546,18 @@ export function createWorkspaceTools(
         pathParts(path)
         if (!existing && !from && (expect || readPaths.has(path))) throw stale()
         if (existing) await check(path, expect)
-        if (!from && typeof content !== 'string') throw Error('缺少文件内容')
+        if (description !== undefined && typeof description !== 'string')
+          throw Error('描述必须是文字')
+        const metadata =
+          description === undefined
+            ? {}
+            : { workspaceDescription: cleanDescription(description) }
+        if (
+          !from &&
+          typeof content !== 'string' &&
+          !(existing && description !== undefined)
+        )
+          throw Error('缺少文件内容')
         const match = from?.match(/^(.*)@(\d+)$/)
         const source = from
           ? match
@@ -485,6 +603,7 @@ export function createWorkspaceTools(
         if (
           existing &&
           !value &&
+          content !== undefined &&
           (!['map', 'note', 'file'].includes(existing.kind) ||
             (existing.kind === 'file' &&
               !existing.text &&
@@ -515,7 +634,11 @@ export function createWorkspaceTools(
                   ...value.shape,
                   ...position,
                   parentId: parent,
-                  meta: { ...value.shape.meta, workspaceName: name },
+                  meta: {
+                    ...value.shape.meta,
+                    ...metadata,
+                    workspaceName: name,
+                  },
                 },
               })
               if (value.entry.kind === 'folder') {
@@ -537,11 +660,14 @@ export function createWorkspaceTools(
                 }
               }
             } else if (existing) {
-              editEntry(editor, existing, content!)
+              if (content !== undefined) editEntry(editor, existing, content)
               editor.updateShape({
                 id,
                 type: editor.getShape(id)!.type,
-                meta: { workspaceName: name },
+                meta: {
+                  ...(content === undefined ? {} : { workspaceName: name }),
+                  ...metadata,
+                },
               })
             } else
               editor.createShape({
@@ -549,7 +675,7 @@ export function createWorkspaceTools(
                 type: 'note',
                 parentId: parent,
                 ...freePosition(editor, parent),
-                meta: { workspaceName: name },
+                meta: { workspaceName: name, ...metadata },
                 props: { richText: toRichText(content!), w: 192, h: 140 },
               })
           })

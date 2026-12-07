@@ -22,7 +22,7 @@ import { AgentFiles } from './AgentFiles'
 import { FileTimeline } from './FileTimeline'
 import { createWorkspaceTools } from './workspace-tools'
 import { toRichText } from './canvas/canvas-engine'
-import { parseOutline } from './files'
+import { parseOutline, descriptionLimit } from './files'
 import {
   layoutMindMap,
   mindMapUpdate,
@@ -59,7 +59,13 @@ export function FilePanel({
     x: number
     y: number
   } | null>(null)
-  const [base, setBase] = useState<StoredFile | null>(null)
+  const [descriptionEdit, setDescriptionEdit] = useState<{
+    value: string
+    initial: string
+    etag: string
+  } | null>(null)
+  const [savingDescription, setSavingDescription] = useState(false)
+  const [base, setBase] = useState<(StoredFile & { etag: string }) | null>(null)
   const tools = useMemo(
     () => createWorkspaceTools(editor, session, '你'),
     [editor, session],
@@ -91,11 +97,14 @@ export function FilePanel({
     item && items.find((i) => i.id === editor.getShape(item.id)?.meta.sourceId)
   const list = items.filter((i) =>
     query
-      ? i.path.toLowerCase().includes(query.toLowerCase())
+      ? (i.path + ' ' + i.description)
+          .toLowerCase()
+          .includes(query.toLowerCase())
       : i.path.slice(0, Math.max(0, i.path.lastIndexOf('/') + 1)) === folder,
   )
   function choose(e: Entry) {
     setSelected(e.id)
+    setDescriptionEdit(null)
     setEditing(false)
     setMovePath(null)
     if (e.kind === 'folder') {
@@ -246,7 +255,7 @@ export function FilePanel({
             </div>
           </aside>
           <article>
-            {item && item.kind !== 'folder' ? (
+            {item ? (
               <>
                 <div className="file-path">
                   <code title={item.path}>{item.path}</code>
@@ -291,6 +300,96 @@ export function FilePanel({
                   </form>
                 )}
                 <span className="minor">{kind[item.kind]}</span>
+                {descriptionEdit ? (
+                  <form
+                    className="description-editor"
+                    onSubmit={async (event) => {
+                      event.preventDefault()
+                      if (savingDescription) return
+                      setSavingDescription(true)
+                      try {
+                        if (descriptionEdit.value !== descriptionEdit.initial) {
+                          await tools.write({
+                            path: item.id,
+                            description: descriptionEdit.value,
+                            expect: descriptionEdit.etag,
+                          })
+                        }
+                        setDescriptionEdit(null)
+                      } catch (err) {
+                        onNotice((err as Error).message)
+                      } finally {
+                        setSavingDescription(false)
+                      }
+                    }}
+                  >
+                    <textarea
+                      disabled={savingDescription}
+                      autoFocus
+                      aria-label="文件描述"
+                      rows={2}
+                      maxLength={descriptionLimit}
+                      value={descriptionEdit.value}
+                      placeholder="简述用途或内容；留空时自动生成"
+                      onChange={(e) =>
+                        setDescriptionEdit({
+                          ...descriptionEdit,
+                          value: e.target.value,
+                        })
+                      }
+                    />
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setDescriptionEdit(null)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        className="compact-action"
+                        disabled={savingDescription}
+                      >
+                        {savingDescription ? '正在保存…' : '保存描述'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="file-description">
+                    <p>{item.description}</p>
+                    <button
+                      className="icon small"
+                      title="编辑描述"
+                      onClick={async () => {
+                        try {
+                          const metadata = await tools.read({
+                            path: item.id,
+                            scope: 'metadata',
+                          })
+                          if (
+                            'etag' in metadata &&
+                            typeof metadata.etag === 'string'
+                          ) {
+                            const custom = editor.getShape(item.id)?.meta
+                              .workspaceDescription
+                            const initial =
+                              typeof custom === 'string' && custom
+                                ? custom
+                                : item.description
+                            setDescriptionEdit({
+                              value: initial,
+                              initial,
+                              etag: metadata.etag,
+                            })
+                          }
+                        } catch (err) {
+                          onNotice((err as Error).message)
+                        }
+                      }}
+                    >
+                      <FilePenLine />
+                    </button>
+                  </div>
+                )}
                 {source && (
                   <button
                     className="source-link"
@@ -306,7 +405,8 @@ export function FilePanel({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                   />
-                ) : item.kind === 'image' && item.data ? (
+                ) : item.kind === 'folder' ? null : item.kind === 'image' &&
+                  item.data ? (
                   <img className="file-image" src={item.data} alt={item.name} />
                 ) : item.data?.startsWith('data:audio/') ? (
                   <audio className="media-preview" controls src={item.data} />
@@ -333,8 +433,17 @@ export function FilePanel({
                       onClick={async () => {
                         try {
                           if (!editing) {
-                            await tools.read({ path: item.id })
+                            const metadata = await tools.read({
+                              path: item.id,
+                              scope: 'metadata',
+                            })
+                            if (
+                              !('etag' in metadata) ||
+                              typeof metadata.etag !== 'string'
+                            )
+                              return
                             setBase({
+                              etag: metadata.etag,
                               entry: item,
                               shape: editor.getShape(item.id)!,
                             })
@@ -349,6 +458,7 @@ export function FilePanel({
                           await tools.write({
                             path: base.entry.path,
                             content: draft,
+                            expect: base.etag,
                           })
                           setEditing(false)
                         } catch (e) {
@@ -439,10 +549,12 @@ export function FilePanel({
                     <FilePenLine />
                     改名或移动
                   </button>
-                  <button onClick={() => void getOriginal()}>
-                    <Download />
-                    下载
-                  </button>
+                  {item.kind !== 'folder' && (
+                    <button onClick={() => void getOriginal()}>
+                      <Download />
+                      下载
+                    </button>
+                  )}
                 </div>
               </>
             ) : (

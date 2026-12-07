@@ -1,6 +1,6 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { download, type BoardSession } from './boards'
-import { entries } from './files'
+import { entries, canvasDescription } from './files'
 import type { Editor } from './canvas/canvas-engine'
 export async function exportBoard(
   editor: Editor,
@@ -22,7 +22,38 @@ export async function exportBoard(
   }
   if (format === 'zip') {
     const files: Zippable = Object.create(null)
-    for (const item of entries(editor)) {
+    const items = entries(editor)
+    const roots = new Set(items.map((entry) => entry.path.split('/')[0]))
+    let indexDir = '.thinkshaper'
+    while (roots.has(indexDir)) indexDir += '-index'
+    files[indexDir + '/canvas.json'] = strToU8(
+      JSON.stringify(
+        {
+          ref: session.board.id,
+          name: session.board.title,
+          description: canvasDescription(session.board.description, items),
+          revision: session.board.revision,
+          index: 'files.jsonl',
+        },
+        null,
+        2,
+      ),
+    )
+    files[indexDir + '/files.jsonl'] = strToU8(
+      items
+        .map(({ id, path, name, kind, description }) =>
+          JSON.stringify({
+            ref: id,
+            path,
+            name,
+            kind,
+            description,
+            source: editor.getShape(id)?.meta.sourceId || undefined,
+          }),
+        )
+        .join('\n'),
+    )
+    for (const item of items) {
       const path = item.path
         .split('/')
         .map((s) => (s === '.' || s === '..' ? '_' + s : s))

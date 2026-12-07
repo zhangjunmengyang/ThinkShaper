@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { unzipSync, strFromU8 } from 'fflate'
 import { expect, test } from '@playwright/test'
 import { bytes, pageRows, pageText, toolReplyBytes } from '../src/tool-budget'
 
@@ -150,4 +152,199 @@ test('恢复已删除的文件夹同时找回子目录和子文件', async ({ pa
     }
   })
   expect(result).toEqual({ content: '原始资料', deleted: 3 })
+})
+
+test('画布和文件从创建起提供可独立发现、修改和恢复的描述', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const mapInfo = await page.evaluate(async () => {
+    const fs = (window as any).thinkshaper.workspace()
+    return fs.read({ path: '体验设计.md', scope: 'metadata' })
+  })
+  expect(mapInfo.description).toContain('交互节奏')
+  expect(mapInfo.descriptionSource).toBe('auto')
+  expect(mapInfo.content).toBeUndefined()
+  await page.locator('.board-title').click()
+  await page.getByRole('button', { name: '新建空白画布' }).click()
+  await page.getByLabel('画布名称').fill('秋季访谈')
+  await page.getByLabel('画布描述').fill('研究首次使用者遇到的困难')
+  await page.getByRole('button', { name: '创建画布', exact: true }).click()
+  await expect(page.locator('.board-title')).toContainText('秋季访谈')
+  await page.waitForFunction(() => !!(window as any).thinkshaper?.workspace)
+  await expect(page.getByText('已存到本机')).toBeVisible()
+  const info = await page.evaluate(async () => {
+    const fs = (window as any).thinkshaper.workspace('资料编辑')
+    const board = await fs.read({ path: '.', scope: 'metadata' })
+    const { ref } = await fs.write({
+      path: '录入/访谈.md',
+      content: '原文资料',
+      description: '受访者第一次打开产品时的问题',
+    })
+    const read = (path: string, extra = {}) =>
+      fs.read({ path, scope: 'metadata', ...extra })
+    const created = await read(ref)
+    const search = await fs.list({ match: '受访者第一次' })
+    await fs.move({ from: ref, to: '访谈纪要.md', expect: created.etag })
+    const moved = await read(ref)
+    await fs.write({ path: ref, description: '', expect: moved.etag })
+    let rejected = false
+    try {
+      await fs.write({
+        path: ref,
+        description: '过时的描述',
+        expect: moved.etag,
+      })
+    } catch {
+      rejected = true
+    }
+    const auto = await read(ref)
+    const historical = await read(ref, { version: created.revision })
+    await fs.write({
+      path: ref,
+      from: ref + '@' + created.revision,
+      expect: auto.etag,
+    })
+    const restored = await read(ref)
+    const live = await fs.read({ path: ref })
+    return {
+      board,
+      created,
+      found: search.items[0],
+      moved,
+      auto,
+      historical,
+      restored,
+      rejected,
+      live,
+    }
+  })
+  expect(info.board).toMatchObject({
+    name: '秋季访谈',
+    description: '研究首次使用者遇到的困难',
+  })
+  expect(info.created).toMatchObject({
+    descriptionSource: 'custom',
+    by: '资料编辑',
+  })
+  expect(info.found).toMatchObject({
+    ref: info.created.ref,
+    name: '访谈.md',
+    description: info.created.description,
+  })
+  expect(info.found.content).toBeUndefined()
+  expect(info.rejected).toBe(true)
+  expect(info.auto).toMatchObject({
+    descriptionSource: 'auto',
+    description: '原文资料',
+  })
+  expect(info.moved.name).toBe('访谈纪要.md')
+  expect(info.moved.description).toBe(info.created.description)
+  expect(info.historical.description).toBe(info.created.description)
+  expect(info.restored.description).toBe(info.created.description)
+  expect(info.live.content).toBe('原文资料')
+  await page.locator('button[title="画布文件夹"]').click()
+  await page.getByRole('button', { name: '访谈纪要.md', exact: true }).click()
+  await page.getByRole('button', { name: '编辑描述' }).click()
+  await page.getByLabel('文件描述').fill('用于归纳访谈里的主要问题')
+  await page.getByRole('button', { name: '保存描述' }).click()
+  await expect(page.locator('.file-description p')).toHaveText(
+    '用于归纳访谈里的主要问题',
+  )
+  await page.reload()
+  await expect(page.locator('.board-title')).toContainText('秋季访谈')
+  await page.locator('button[title="画布文件夹"]').click()
+  await page.getByRole('button', { name: 'Agent 视图' }).click()
+  await expect(page.locator('.agent-purpose')).toHaveText(
+    info.board.description,
+  )
+  await expect(page.locator('.agent-rows')).toContainText(
+    '用于归纳访谈里的主要问题',
+  )
+  await page
+    .locator('.agent-row')
+    .filter({ hasText: '访谈纪要.md' })
+    .getByRole('button', { name: '查看文件信息' })
+    .click()
+  await expect(page.locator('.agent-metadata')).toContainText(
+    '用于归纳访谈里的主要问题',
+  )
+  await expect(page.locator('.file-body')).toHaveCount(0)
+  await page.getByRole('button', { name: '打开文件' }).click()
+  await expect(page.locator('.file-body')).toHaveText('原文资料')
+})
+
+test('附件描述和原件一起导出，重新导入后可单独读取', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const payload = Buffer.from([1, 2, 3, 4, 5])
+  await page
+    .locator('input[type=file][multiple]')
+    .setInputFiles({ name: '会议.wav', mimeType: 'audio/wav', buffer: payload })
+  await expect(page.getByText('已添加 1 份文件')).toBeVisible()
+  await page.evaluate(async () => {
+    const fs = (window as any).thinkshaper.workspace()
+    const path = '会议.wav'
+    const original = await fs.read({ path, scope: 'metadata' })
+    if (
+      original.mime !== 'audio/wav' ||
+      original.content !== undefined ||
+      !original.description.includes('WAV')
+    )
+      throw Error('缺少原件元数据')
+    await fs.write({
+      path,
+      description: '第三轮访谈的原始录音',
+      expect: original.etag,
+    })
+    await fs.write({ path: '.thinkshaper/记录.md', content: '已有同名目录' })
+    const folder = await fs.read({ path: '.thinkshaper', scope: 'metadata' })
+    await fs.write({
+      path: '.thinkshaper',
+      description: '项目本身的资料目录',
+      expect: folder.etag,
+    })
+  })
+  const exportAs = async (name: string) => {
+    await page.getByRole('button', { name: '导出', exact: true }).click()
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name, exact: true }).click()
+    return readFile((await (await downloading).path())!)
+  }
+  const zip = unzipSync(await exportAs('画布文件夹 · ZIP'))
+  const index = JSON.parse(strFromU8(zip['.thinkshaper-index/canvas.json']))
+  expect(index.name).toBe('体验设计手记')
+  const rows = strFromU8(zip['.thinkshaper-index/' + index.index])
+    .split('\n')
+    .map((s) => JSON.parse(s))
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      path: '会议.wav',
+      description: '第三轮访谈的原始录音',
+    }),
+  )
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      path: '.thinkshaper',
+      description: '项目本身的资料目录',
+    }),
+  )
+  expect(Buffer.from(zip['会议.wav'])).toEqual(payload)
+  const board = await exportAs('可编辑画布')
+  await page.locator('input[accept=".thinkshaper,.json"]').setInputFiles({
+    name: '副本.thinkshaper',
+    mimeType: 'application/json',
+    buffer: board,
+  })
+  await expect(page.getByText('画布已导入')).toBeVisible()
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const info = await page.evaluate(async () =>
+    (window as any).thinkshaper
+      .workspace()
+      .read({ path: '会议.wav', scope: 'metadata' }),
+  )
+  expect(info).toMatchObject({
+    description: '第三轮访谈的原始录音',
+    sourceName: '会议.wav',
+    mime: 'audio/wav',
+  })
 })

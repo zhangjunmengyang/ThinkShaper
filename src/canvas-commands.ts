@@ -176,7 +176,7 @@ export async function attachFile(editor: Editor, file: File, point: Point) {
     editor.createShape({
       id,
       type: 'image',
-      meta: { workspaceName: file.name },
+      meta: { workspaceName: file.name, sourceName: file.name },
       x: point.x - w / 2,
       y: point.y - 60,
       props: {

@@ -5,6 +5,7 @@ import {
   FileText,
   Folder,
   Network,
+  Info,
   Search,
 } from 'lucide-react'
 import { createWorkspaceTools } from './workspace-tools'
@@ -20,11 +21,21 @@ type Location = {
   offset?: number
   expect?: string
   match?: string
+  metadata?: boolean
 }
 type Result = {
+  description?: string
+  path?: string
+  name?: string
+  by?: string
+  revision?: number
+  sourceName?: string
+  canvas?: { name: string; description: string }
   items?: {
     ref: string
     path?: string
+    name?: string
+    description?: string
     title?: string
     kind?: string
     children?: number
@@ -58,8 +69,14 @@ export function AgentFiles({
     let active = true
     setError('')
     setReply(null)
-    const result =
-      here.kind === 'folder' || !here.path
+    const result = here.metadata
+      ? tools.read({
+          path: here.path || '.',
+          scope: 'metadata',
+          offset: here.offset,
+          expect: here.expect,
+        })
+      : here.kind === 'folder' || !here.path
         ? tools.list({
             ...(here.path ? { path: here.path, depth: 1 } : {}),
             ...(here.match ? { match: here.match } : {}),
@@ -97,7 +114,16 @@ export function AgentFiles({
         >
           <ChevronLeft />
         </button>
-        <h2>{here.name}</h2>
+        <h2>{reply?.name || reply?.canvas?.name || here.name}</h2>
+        {reply?.canvas && (
+          <button
+            className="icon small"
+            title="画布信息"
+            onClick={() => open({ name: reply.canvas!.name, metadata: true })}
+          >
+            <Info />
+          </button>
+        )}
         <small>
           {reply ? bytes(reply) : 0} / {toolReplyBytes} B
         </small>
@@ -112,7 +138,7 @@ export function AgentFiles({
         <Search size={15} />
         <input
           aria-label="Agent 文件搜索"
-          placeholder="按文件名或内容查找"
+          placeholder="搜索名称、描述或正文"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -127,6 +153,42 @@ export function AgentFiles({
       )}
       {reply && (
         <>
+          {here.metadata && reply.description && (
+            <section className="agent-metadata">
+              {reply.path && <code>{reply.path}</code>}
+              <p>{reply.description}</p>
+              <small>
+                {[
+                  reply.by,
+                  reply.revision !== undefined ? '版本 ' + reply.revision : '',
+                  reply.sourceName,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              {here.path && (
+                <button
+                  className="compact-action"
+                  onClick={() =>
+                    open({
+                      name: reply.name || here.name,
+                      path: here.path,
+                      kind: here.kind,
+                    })
+                  }
+                >
+                  {here.kind === 'folder'
+                    ? '展开目录'
+                    : here.kind === 'map'
+                      ? '查看分支'
+                      : '打开文件'}
+                </button>
+              )}
+            </section>
+          )}
+          {reply.canvas && (
+            <p className="agent-purpose">{reply.canvas.description}</p>
+          )}
           {reply.files !== undefined && (
             <p className="minor">共 {reply.files} 个文件和分组</p>
           )}
@@ -139,28 +201,58 @@ export function AgentFiles({
                     ? Network
                     : FileText
               return (
-                <button
-                  key={row.ref}
-                  disabled={row.children === 0}
-                  onClick={() =>
-                    open(
-                      here.kind === 'map'
-                        ? {
-                            name: row.title!,
-                            kind: 'map',
-                            path: here.path,
-                            topic: row.ref,
-                            expect: reply.etag,
-                          }
-                        : { name: row.path!, path: row.ref, kind: row.kind },
-                    )
-                  }
-                >
-                  <Icon size={16} />
-                  <span>{row.path || row.title}</span>
-                  {row.children !== undefined && <small>{row.children}</small>}
-                  {row.children !== 0 && <ChevronRight size={14} />}
-                </button>
+                <div className="agent-row" key={row.ref}>
+                  <button
+                    disabled={row.children === 0}
+                    onClick={() =>
+                      open(
+                        here.kind === 'map'
+                          ? {
+                              name: row.title!,
+                              kind: 'map',
+                              path: here.path,
+                              topic: row.ref,
+                              expect: reply.etag,
+                            }
+                          : {
+                              name: row.name || row.path!,
+                              path: row.ref,
+                              kind: row.kind,
+                            },
+                      )
+                    }
+                  >
+                    <Icon size={16} />
+                    <span title={row.path}>
+                      {row.name || row.path || row.title}
+                      {row.description && (
+                        <small className="agent-description">
+                          {row.description}
+                        </small>
+                      )}
+                    </span>
+                    {row.children !== undefined && (
+                      <small>{row.children}</small>
+                    )}
+                    {row.children !== 0 && <ChevronRight size={14} />}
+                  </button>
+                  {row.kind && (
+                    <button
+                      className="icon small row-info"
+                      title="查看文件信息"
+                      onClick={() =>
+                        open({
+                          name: row.name || row.path!,
+                          path: row.ref,
+                          kind: row.kind,
+                          metadata: true,
+                        })
+                      }
+                    >
+                      <Info size={14} />
+                    </button>
+                  )}
+                </div>
               )
             })}
           </div>
