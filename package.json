@@ -1,0 +1,32 @@
+{
+  "name": "thinkshaper",
+  "productName": "ThinkShaper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first freeform canvas, mind maps, outlines and source materials.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node scripts/fonts.mjs",
+    "start": "vite preview --host 127.0.0.1",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@excalidraw/excalidraw": "0.18.0",
+    "@playwright/test": "^1.65.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "fflate": "^0.8.2",
+    "lucide-react": "0.577.0",
+    "pdfjs-dist": "^5.4.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "typescript": "~5.9.3",
+    "vite": "8.3.6",
+    "zod": "4.6.7"
+  }
+}
