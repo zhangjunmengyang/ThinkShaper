@@ -8,8 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
-import { createPortal } from 'react-dom'
-import { FileText } from 'lucide-react'
+import { ExpandDocument } from './ExpandDocument'
 
 import { canvasWorkArea } from '../canvas-commands'
 import type { Editor } from './canvas-engine'
@@ -253,6 +252,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
         }
       }}
       onBlur={(e) => {
+        if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.dataset.expandOwner === id) return
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           commit(finishText())
           setSelected([])
@@ -265,9 +265,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
       onLostPointerCapture={gesture.cancel}
     >
       {interactive && !editing && !gesture.drag && !boxed && selected.length === 1 &&
-        createPortal(<div className="floating selection-tools topic-document-action">
-          <button onPointerDown={e => e.preventDefault()} onClick={() => onRead(id, selected[0])}>
-            <FileText size={15} />文档视图</button></div>, editor.getContainer())}
+        <ExpandDocument editor={editor} id={id} topic={selected[0]} open={onRead} />}
       {layout.boxes.map((box) => {
         const parent = box.topic.parent && layout.byId.get(box.topic.parent)
         if (!parent) {

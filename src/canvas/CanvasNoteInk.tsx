@@ -58,7 +58,9 @@ export function CanvasNoteInk({ dark, editor }: { dark: boolean; editor: Editor 
       }
     }
     const stop = api.onChange((elements, state) => {
-      const next = `${hashElementsVersion(elements)}:${state.scrollX}:${state.scrollY}:${state.zoom.value}:${state.frameRendering.enabled}:${state.frameRendering.clip}`
+      const sceneVersion = hashElementsVersion(elements)
+      if (sceneVersion === version && !paths.length) return
+      const next = `${sceneVersion}:${state.scrollX}:${state.scrollY}:${state.zoom.value}:${state.frameRendering.enabled}:${state.frameRendering.clip}`
       if (next !== stamp) {
         stamp = next
         schedule()

@@ -90,7 +90,6 @@ export function App() {
     [menu, setMenu] = useState<'board' | null>(null),
     [documentId, setDocumentId] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>('selection'),
-    [zoom, setZoom] = useState(100),
     [count, setCount] = useState(0),
     [chosen, setChosen] = useState<string[]>([]),
     [focus, setFocus] = useState(false),
@@ -184,15 +183,9 @@ export function App() {
   }, [])
   useEffect(() => {
     if (!editor) return
-    let lastTool = '',
-      lastZoom = 0
+    let lastTool = ''
     const view = () => {
-      const value = Math.round(editor.getZoomLevel() * 100)
       const active = editor.api.getAppState().activeTool.type
-      if (lastZoom !== value) {
-        lastZoom = value
-        setZoom(value)
-      }
       if (lastTool !== active) {
         lastTool = active
         setTool(active as Tool)
@@ -552,7 +545,6 @@ export function App() {
       )}
       <ViewControls
         editor={editor}
-        zoom={zoom}
         scale={scale}
         focus={focus}
         toggleFocus={() => {

@@ -13,19 +13,18 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import type { Editor } from './canvas/canvas-engine'
+import { attachViewportGestures } from './canvas/viewport-gestures'
 import { focusShapes } from './canvas-commands'
 import { overHandle } from './canvas/scene-planes.mjs'
 
 type InputMode = 'mouse' | 'trackpad'
 export function ViewControls({
   editor,
-  zoom,
   scale,
   focus,
   toggleFocus,
 }: {
   editor: Editor | null
-  zoom: number
   scale: (f: number) => void
   focus: boolean
   toggleFocus: () => void
@@ -39,6 +38,13 @@ export function ViewControls({
         ? 'trackpad'
         : 'mouse'
   })
+  const [zoom, setZoom] = useState(100)
+  useEffect(() => {
+    if (!editor) return
+    const sync = () => setZoom(Math.round(editor.getZoomLevel() * 100))
+    sync()
+    return editor.store.listen(sync, { scope: 'session' })
+  }, [editor])
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -60,44 +66,7 @@ export function ViewControls({
   }, [open])
   useEffect(() => {
     if (!editor) return
-    const el = editor.getContainer()
-    const wheel = (e: WheelEvent) => {
-      if (
-        (e.target as Element).closest(
-          'textarea,input,[contenteditable=true],[role=menu]',
-        )
-      )
-        return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      const c = editor.getCamera(),
-        v = editor.getViewportScreenBounds(),
-        units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? v.h : 1
-      if (mode === 'trackpad' && !e.ctrlKey && !e.metaKey) {
-        editor.setCamera({
-          x:
-            c.x -
-            ((e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * units) / c.z,
-          y: c.y - ((e.shiftKey && !e.deltaX ? 0 : e.deltaY) * units) / c.z,
-          z: c.z,
-        })
-      } else {
-        const z = Math.max(
-          0.15,
-          Math.min(
-            4,
-            c.z * Math.exp(-e.deltaY * units * (e.ctrlKey ? 0.012 : 0.002)),
-          ),
-        )
-        editor.setCamera({
-          x: c.x + (e.clientX - v.x) * (1 / z - 1 / c.z),
-          y: c.y + (e.clientY - v.y) * (1 / z - 1 / c.z),
-          z,
-        })
-      }
-    }
-    el.addEventListener('wheel', wheel, { passive: false, capture: true })
-    return () => el.removeEventListener('wheel', wheel, true)
+    return attachViewportGestures(editor, mode)
   }, [mode, editor])
   useEffect(() => {
     if (!editor || mode !== 'mouse') return
@@ -208,7 +177,7 @@ export function ViewControls({
       <button
         className="zoom-value"
         title="恢复 100%"
-        onClick={() => scale(100 / zoom)}
+        onClick={() => editor && scale(1 / editor.getZoomLevel())}
       >
         {zoom}%
       </button>

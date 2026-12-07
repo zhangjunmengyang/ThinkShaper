@@ -1,3 +1,4 @@
+import { noteCovers } from './excalidraw-note-covers.mjs'
 import { restoreElements } from '@excalidraw/excalidraw'
 import { migrateLegacyRecords, pageRecords, sceneRecords } from './excalidraw-records.mjs'
 import { shapeElements } from './excalidraw-shapes.mjs'
@@ -71,7 +72,7 @@ function nativeSnapshot(snapshot) {
     }
     const groups = scene.groups.map(validateShape)
     sceneRecords(elements, groups, page.id)
-    scenes[page.id] = { elements: compactDocumentCards(layoutFixedCanvasText(elements)), groups }
+    scenes[page.id] = { elements: noteCovers(compactDocumentCards(layoutFixedCanvasText(elements))), groups }
   }
   return {
     pages: saved.pages,
@@ -115,7 +116,7 @@ export function prepareCanvasSnapshot(snapshot, palette) {
       }
     }
     pageScenes[page.id] = {
-      elements: compactDocumentCards(migrateArrowBindings(elements, old.bindings)),
+      elements: noteCovers(compactDocumentCards(migrateArrowBindings(elements, old.bindings))),
       groups: [...records.values()].filter((s) => s.type === 'group')
     }
   }

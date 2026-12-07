@@ -21,38 +21,41 @@ export function CanvasPaperMaterial({
     if (!canvas || !context) {
       return
     }
+    const api = editor.api
     let frame = 0
-    let previous = ''
+    let version: number | undefined
+    let regions: Editor['elements'] = api.getSceneElements().filter(e => e.type === 'frame' && e.opacity > 0)
+    let backgroundDirty = true
+    let previousView = ''
     const lift = new PaperLift()
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let lastDragged = ''
-    const api = editor.api
     const materials = canvasPalette(editor, 'light')
     const ink = materials.ink
     const palette = canvasPalette(editor, dark ? 'dark' : 'light')
     const paint = (): void => {
       frame = 0
-      const bounds = canvas.getBoundingClientRect()
-      const ratio = window.devicePixelRatio || 1
-      const state = api.getAppState()
       const elevation = lift.sample(performance.now())
       canvas.dataset.paperLift = elevation.values.size ? 'raised' : 'resting'
-      const width = Math.round(bounds.width * ratio)
-      const height = Math.round(bounds.height * ratio)
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width
-        canvas.height = height
-      } else {
-        context.clearRect(0, 0, width, height)
-      }
-      const projection = {
-        x: state.scrollX * state.zoom.value * ratio,
-        y: state.scrollY * state.zoom.value * ratio,
-        scale: state.zoom.value * ratio
-      }
-      const elements = api.getSceneElements()
-      if (state.frameRendering.enabled) {
-        paintCanvasRegions(context, elements, { ...projection, palette })
+      if (backgroundDirty) {
+        backgroundDirty = false
+        const state = api.getAppState()
+        if (regions.length && state.frameRendering.enabled) {
+          const bounds = canvas.getBoundingClientRect()
+          const ratio = window.devicePixelRatio || 1
+          const width = Math.round(bounds.width * ratio), height = Math.round(bounds.height * ratio)
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width
+            canvas.height = height
+          } else {
+            context.clearRect(0, 0, width, height)
+          }
+          const scale = state.zoom.value * ratio
+          paintCanvasRegions(context, regions, { x: state.scrollX * scale, y: state.scrollY * scale, scale, palette })
+        } else if (canvas.width) {
+          canvas.width = 0
+          canvas.height = 0
+        }
       }
       if (elevation.moving || elevation.values.size || canvas.dataset.wasRaised) {
         updateElevation(editor.getContainer(), elevation.values, ink)
@@ -88,12 +91,18 @@ export function CanvasPaperMaterial({
       const dragged = draggingPaperIds(elements, state)
       if (pressed) dragged.add(pressed)
       setLift(dragged)
-      const clipFrames = state.frameRendering.enabled && state.frameRendering.clip
-      const stamp = `${hashElementsVersion(elements)}:${state.scrollX}:${state.scrollY}:${state.zoom.value}:${clipFrames}:${state.frameRendering.enabled}`
-      if (stamp !== previous) {
-        previous = stamp
+      const stamp = hashElementsVersion(elements)
+      const changed = stamp !== version
+      if (changed) {
+        version = stamp
+        regions = elements.filter(e => !e.isDeleted && e.type === 'frame' && e.opacity > 0)
+      }
+      const view = `${state.scrollX}:${state.scrollY}:${state.zoom.value}:${state.frameRendering.enabled}`
+      if ((changed || previousView !== view) && (regions.length || canvas.width)) {
+        backgroundDirty = true
         schedule()
       }
+      previousView = view
     })
     const release = (): void => {
       pressed = undefined
@@ -105,7 +114,7 @@ export function CanvasPaperMaterial({
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
     window.addEventListener('blur', release)
-    const observer = new ResizeObserver(schedule)
+    const observer = new ResizeObserver(() => { backgroundDirty = true; schedule() })
     observer.observe(canvas)
     schedule()
     return () => {

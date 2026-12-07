@@ -373,7 +373,39 @@ test('按下后层的便签时抬起，拖放和刷新后仍在最前面', async
   await page.waitForFunction(() => !!(window as any).thinkshaper?.workspace)
   await page.locator('canvas.interactive').waitFor()
   await page.mouse.click(732, 445)
-  const selection = page.getByRole('group', { name: '选中对象' })
-  await selection.getByRole('button', { name: '文档视图' }).click()
+  await page.getByRole('button', { name: '放大查看' }).click()
   await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('甲')
+})
+
+test('双指捏合以指间位置为中心，跟随移动并保留最终比例', async ({ page }) => {
+  await page.goto('/')
+  const root = page
+    .getByRole('treeitem', { name: '体验设计', exact: true })
+    .locator('rect')
+    .first()
+  await root.waitFor()
+  await page.getByTitle('恢复 100%').click()
+  await expect(page.locator('.zoom-value')).toHaveText('100%')
+  const b = (await root.boundingBox())!
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  await page.evaluate(
+    ({ x, y }) => {
+      const el = document.querySelector('canvas.interactive')!
+      const gesture = (type: string, scale: number, dx: number, dy: number) => {
+        const e = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(e, { scale, clientX: x + dx, clientY: y + dy })
+        el.dispatchEvent(e)
+      }
+      gesture('gesturestart', 1, 0, 0)
+      gesture('gesturechange', 1.2, 12, 8)
+      gesture('gesturechange', 1.4, 30, 20)
+      gesture('gestureend', 1.4, 30, 20)
+    },
+    { x, y },
+  )
+  await expect(page.locator('.zoom-value')).toHaveText('140%')
+  const after = (await root.boundingBox())!
+  expect(Math.abs(after.x + after.width / 2 - x - 30)).toBeLessThan(1)
+  expect(Math.abs(after.y + after.height / 2 - y - 20)).toBeLessThan(1)
 })

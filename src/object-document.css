@@ -47,7 +47,6 @@
 .document-actions,
 .document-crumbs,
 .document-actions button,
-.topic-document-action button,
 .document-write,
 .document-error {
   display: flex;
@@ -85,21 +84,18 @@
   cursor: default;
 }
 .document-actions button,
-.topic-document-action button,
 .document-write {
   padding: 7px 11px;
   border-radius: 8px;
   font-size: 13px;
 }
-.document-actions svg,
-.topic-document-action svg {
+.document-actions svg {
   width: 16px;
   height: 16px;
 }
 .document-actions button:hover,
 .document-crumbs button:hover,
-.document-write:hover,
-.topic-document-action button:hover {
+.document-write:hover {
   background: #f0edf4;
 }
 .document-actions .document-return {

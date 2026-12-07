@@ -1,3 +1,4 @@
+import { noteDocumentParts } from './canvas/note-document'
 import { createShapeId, toRichText, type Editor } from './canvas/canvas-engine'
 import { textFromRichText } from './canvas/canvas-geometry.mjs'
 import { layoutMindMap, type Topic } from './canvas/canvas-mind-map'
@@ -11,8 +12,10 @@ export function addNote(
 ) {
   const id = createShapeId()
   editor.api.setActiveTool({ type: 'selection' })
+  const note = noteDocumentParts(text)
   editor.createShape({
     id,
+    meta: note.meta,
     type: 'note',
     x: point.x - 96,
     y: point.y - 70,
@@ -22,7 +25,7 @@ export function addNote(
       color,
       font: 'sans',
       size: 's',
-      richText: toRichText(text),
+      ...note.props,
     },
   })
   editor.select(id)

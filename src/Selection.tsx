@@ -1,6 +1,7 @@
 import { duplicateCanvasObject } from './canvas/context-actions'
-import { Focus, Trash2, CopyPlus, Group, FilePenLine } from 'lucide-react'
+import { Focus, Trash2, CopyPlus, Group } from 'lucide-react'
 import type { Editor } from './canvas/canvas-engine'
+import { ExpandDocument } from './canvas/ExpandDocument'
 import { focusShapes } from './canvas-commands'
 const colors = [
   ['yellow', '鹅黄', '#f8e9a8'],
@@ -59,15 +60,7 @@ export function Selection({
           ))}
         </div>
       )}
-      {item && (
-          <button
-            className="icon small"
-            title="文档视图"
-            onClick={() => open(item.id)}
-          >
-            <FilePenLine />
-          </button>
-        )}
+      {item && <ExpandDocument editor={editor} id={item.id} open={open} />}
       {item && !['frame', 'group'].includes(item.type) && (
         <button
           className="icon small"

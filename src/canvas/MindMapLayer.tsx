@@ -101,7 +101,11 @@ export function MindMapLayer({
                 data-file-card=""
                 data-shape-id={element.id}
                 style={{ pointerEvents: interactive ? 'auto' : 'none' }}
-                onClick={() => onRead(element.id)}
+                onClick={event => {
+                  if (event.detail === 0) onRead(element.id)
+                  else editor.select(element.id.startsWith('shape:') ? element.id : 'shape:' + element.id)
+                }}
+                onDoubleClick={() => onRead(element.id)}
               >
                 <FileText size={24} />
                 <span data-document-cover-title="">

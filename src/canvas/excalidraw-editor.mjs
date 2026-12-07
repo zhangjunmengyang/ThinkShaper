@@ -1,3 +1,4 @@
+import { noteCovers } from './excalidraw-note-covers.mjs'
 import { arrangeScene, CaptureUpdateAction, hashElementsVersion, newElementWith } from '@excalidraw/excalidraw'
 import { createShapeId } from './canvas-geometry.mjs'
 import { completeShape, shapeUtils, validateShape } from './canvas-record-schema.mjs'
@@ -66,25 +67,36 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
     }
     const stamp = hashElementsVersion(elements)
     const documentChanged = stamp !== this.documentStamp
+    if ((documentChanged || this.editing) && !state.editingTextElement) {
+      const normalized = noteCovers(elements)
+      if (normalized !== elements) {
+        // The native editor may just have committed a multi-line paste. Publish
+        // the title and body together before the workspace takes its snapshot.
+        queueMicrotask(() => {
+          if (this.disposed || this.api.getAppState().editingTextElement) return
+          const live = this.api.getSceneElementsIncludingDeleted()
+          const next = live === elements ? normalized : noteCovers(live)
+          if (next !== live) this.api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.EVENTUALLY })
+        })
+        return
+      }
+    }
     this.documentStamp = stamp
     const filesChanged = Object.entries(files).some(([id, file]) => {
       const old = this.files[id]
       return !old || old.dataURL !== file.dataURL || old.mimeType !== file.mimeType
     })
     this.elements = elements
-    this.files = { ...this.files, ...files }
+    if (filesChanged) this.files = { ...this.files, ...files }
     const camera = { x: state.scrollX, y: state.scrollY, z: state.zoom.value }
-    const selected = elements
+    const selected = this.selectionSource === state.selectedElementIds && !documentChanged ? this.selected : elements
       .filter((e) => !e.isDeleted && !e.containerId && state.selectedElementIds[e.id])
       .map((e) => nativeId(e.id))
+    this.selectionSource = state.selectedElementIds
     const sessionChanged =
-      JSON.stringify(camera) !== JSON.stringify(this.camera) ||
-      JSON.stringify(selected) !== JSON.stringify(this.selected)
+      camera.x !== this.camera.x || camera.y !== this.camera.y || camera.z !== this.camera.z ||
+      selected.length !== this.selected.length || selected.some((id, i) => id !== this.selected[i])
     this.camera = camera
-    if (this.worldZoom !== camera.z) {
-      this.worldZoom = camera.z
-      this.container.style.setProperty('--canvas-world-zoom', String(camera.z))
-    }
     this.selected = selected
     this.editing = state.editingTextElement
       ? nativeId(state.editingTextElement.containerId || state.editingTextElement.id)
@@ -96,7 +108,7 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
         const next = this.records.get(id)
         if (!next) {
           this.deleteHandlers.forEach((fn) => fn(previous))
-        } else if (JSON.stringify(previous) !== JSON.stringify(next)) {
+        } else if (this.changeHandlers.size && JSON.stringify(previous) !== JSON.stringify(next)) {
           this.changeHandlers.forEach((fn) => fn(previous, next))
         }
       }

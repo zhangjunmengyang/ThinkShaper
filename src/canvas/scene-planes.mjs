@@ -79,6 +79,8 @@ function begin(canvas, elements, base, visible, redraw) {
 export function updateElevation(container, lift, ink) {
   const scene = scenes.get(container.querySelector('.excalidraw'))
   if (scene) {
+    if (scene.ink === ink && scene.lift?.size === lift.size &&
+        [...lift].every(([id, height]) => scene.lift.get(id) === height)) return
     scene.lift = lift
     scene.ink = ink
     scene.redraw()

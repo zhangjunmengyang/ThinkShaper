@@ -25,7 +25,12 @@ test('从子节点切换文档与导图，在两种视图修改同一支', async
   await node('交互节奏').locator('.mind-map-face').click()
   const topic = await node('交互节奏').getAttribute('data-topic')
   const child = await node('创建与展开').getAttribute('data-topic')
-  await page.getByRole('button', { name: '文档视图', exact: true }).click()
+  const expand = page.getByRole('button', { name: '放大查看', exact: true })
+  const anchor = (await node('交互节奏').locator('.mind-map-face').boundingBox())!
+  const icon = (await expand.boundingBox())!
+  expect(Math.abs(icon.x + icon.width / 2 - anchor.x - anchor.width / 2)).toBeLessThan(2)
+  expect(icon.y + icon.height).toBeLessThan(anchor.y)
+  await expand.click()
   const dialog = page.getByRole('dialog', { name: '文档视图' })
   await expect(dialog.getByRole('heading', { name: '交互节奏' })).toBeVisible()
   await expect(dialog.getByText('反馈细节')).toHaveCount(0)
@@ -150,6 +155,7 @@ test('拖动附件移动卡片，点击附件可打开原件与 Markdown 文档'
     .poll(async () => (await card.boundingBox())!.x - before.x)
     .toBeCloseTo(90, 0)
   await card.click()
+  await page.getByRole('button', {name:'放大查看'}).click()
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: '灵感' }),
   ).toBeVisible()
@@ -161,7 +167,7 @@ test('外部修改分支后文档保留本机草稿，重新打开能读到新�
   await face.locator('.mind-map-face').click()
   const topic = await face.getAttribute('data-topic')
   const doc = page.getByRole('dialog', { name: '文档视图' })
-  await page.getByRole('button', { name: '文档视图', exact: true }).click()
+  await page.getByRole('button', { name: '放大查看', exact: true }).click()
   await doc.getByRole('button', { name: 'Markdown', exact: true }).click()
   const raw = doc.getByLabel('Markdown 源文')
   await raw.fill('# 我的草稿')
@@ -184,7 +190,7 @@ test('外部修改分支后文档保留本机草稿，重新打开能读到新�
   await expect(raw).toHaveValue('# 我的草稿')
   await page.reload()
   await face.locator('.mind-map-face').click()
-  await page.getByRole('button', { name: '文档视图', exact: true }).click()
+  await page.getByRole('button', { name: '放大查看', exact: true }).click()
   await expect(raw).toHaveValue('# 我的草稿')
   await doc.getByRole('button', { name: '完成编辑' }).click()
   await doc.getByRole('button', { name: '放弃草稿，查看最新内容' }).click()
@@ -204,6 +210,7 @@ test('独立 Markdown 文件卡从画布原位放大，编辑返回后封面同�
   const bounds = (await card.boundingBox())!
   expect(bounds.x + bounds.width / 2).toBeCloseTo(805, 0)
   await card.click()
+  await page.getByRole('button', {name:'放大查看'}).click()
   const dialog = page.getByRole('dialog', { name:'文档视图' })
   await expect(dialog).toHaveAttribute('data-spatial-phase','entering')
   await expect(dialog).toHaveAttribute('data-spatial-phase','open')
@@ -217,6 +224,138 @@ test('独立 Markdown 文件卡从画布原位放大，编辑返回后封面同�
   const renamed = page.locator('[data-file-card]').filter({hasText:'设计记录'})
   expect(await renamed.boundingBox()).toEqual(bounds)
   await page.reload()
-  await renamed.click()
+  await renamed.dblclick()
   await expect(dialog.getByText('第二段正文。')).toBeVisible()
+})
+
+test('旧便签的画布纸面只剩标题，原 Markdown 正文可在原位放大后阅读', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const id = await page.evaluate(async () => {
+    const fs = (window as any).thinkshaper.workspace()
+    const created = await fs.create({
+      kind: 'note',
+      name: '原始便签.md',
+      description: '测试旧文档',
+      content: '原始便签',
+    })
+    const boardId = localStorage.getItem('thinkshaper-active')!
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const req = indexedDB.open('thinkshaper-boards')
+      req.onsuccess = () => resolve(req.result)
+    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('boards', 'readwrite')
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+        const store = tx.objectStore('boards'),
+          req = store.get(boardId)
+        req.onsuccess = () => {
+          const board = req.result,
+            scene = board.snapshot.excalidraw
+          const elements = scene.scenes[scene.pageId].elements
+          const face = elements.find((e: any) => e.id === created.ref)
+          const label = elements.find((e: any) => e.containerId === face.id)
+          delete face.customData.rightoo.shape.meta.noteHeadingPrefix
+          delete face.customData.rightoo.shape.meta.noteMarkdownTail
+          label.originalText = label.text = '旧标题\n\n保留 **Markdown** 正文。'
+          store.put(board)
+        }
+      })
+    } finally {
+      db.close()
+    }
+    return created.ref
+  })
+  // Observe the native ink sent to the renderer, including the initial restored board.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__thinkshaperRender', {
+      configurable: true,
+      set(renderer) {
+        const begin = renderer.begin
+        renderer.begin = function (
+          canvas: HTMLCanvasElement,
+          elements: Map<string, any>,
+          ...rest: any[]
+        ) {
+          ;(window as any).coverInk = Object.fromEntries(
+            [...elements.values()]
+              .filter((e) => e.containerId)
+              .map((e) => [e.containerId, e.originalText]),
+          )
+          return begin.call(this, canvas, elements, ...rest)
+        }
+        Object.defineProperty(window, '__thinkshaperRender', {
+          value: renderer,
+          writable: true,
+          configurable: true,
+        })
+      },
+    })
+  })
+  await page.reload()
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  await expect
+    .poll(() => page.evaluate((id) => (window as any).coverInk?.[id], id))
+    .toBe('旧标题')
+  const source = await page.evaluate(
+    async (id) =>
+      (window as any).thinkshaper
+        .workspace()
+        .read({ path: id, scope: 'content' }),
+    id,
+  )
+  expect(source.content).toBe('旧标题\n\n保留 **Markdown** 正文。')
+})
+
+test('画布内粘贴多行到便签，结束编辑后首行作封面，正文保留', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const tool = page
+    .getByRole('navigation', { name: '画布工具' })
+    .getByRole('button', { name: '便签', exact: true })
+  const b = (await tool.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(820, 690, { steps: 8 })
+  await page.mouse.up()
+  const body = '新标题\n\n第一段正文。\n- 第二行'
+  await page.locator('textarea.excalidraw-wysiwyg').fill(body)
+  await page.keyboard.press('Escape')
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((ok) => {
+          const r = indexedDB.open('thinkshaper-boards')
+          r.onsuccess = () => ok(r.result)
+        })
+        try {
+          const b = await new Promise<any>((ok) => {
+            const req = db
+              .transaction('boards')
+              .objectStore('boards')
+              .get(localStorage.getItem('thinkshaper-active')!)
+            req.onsuccess = () => ok(req.result)
+          })
+          if (!b?.snapshot) return null
+          const scene = b.snapshot.excalidraw
+          return scene.scenes[scene.pageId].elements.find(
+            (e: any) => !e.isDeleted && e.originalText?.startsWith('新标题'),
+          )?.originalText
+        } finally {
+          db.close()
+        }
+      }),
+    )
+    .toBe('新标题')
+  await page.mouse.dblclick(820, 690)
+  const dialog = page.getByRole('dialog', { name: '文档视图' })
+  await expect(dialog.getByRole('heading')).toHaveText('新标题')
+  await expect(dialog.getByText('第一段正文。')).toBeVisible()
+  await expect(dialog.getByRole('listitem')).toHaveText('第二行')
 })

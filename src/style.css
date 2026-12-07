@@ -1596,3 +1596,13 @@ header .icon svg {
 .canvas-engine .excalidraw canvas.excalidraw__canvas:not(.static,.interactive) {
   z-index:4; pointer-events:none;
 }
+
+.component-expand {
+  position: absolute; top: 0; left: 0; z-index: 4;
+  display: grid; place-items: center; width: 32px; height: 32px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel, white);
+  color: var(--ink); box-shadow: 0 2px 8px #27233814; cursor: pointer;
+}
+.component-expand[hidden], .workspace:has(.object-document[open]) .component-expand { display:none; }
+.component-expand:hover { background: #f1eef5; }
+.component-expand:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
