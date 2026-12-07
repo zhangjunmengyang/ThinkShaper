@@ -346,12 +346,19 @@ export const CanvasMindMap = memo(function CanvasMindMap({
                   shortcut: '⌥.',
                   run: () => fold(topic),
                 })
-              if (topic.parent)
+              if (keepBox)
                 items.push({
                   id: 'deleteSelectedElements',
-                  label: keepBox ? '删除选中分支' : '删除分支',
+                  label: selection.has(root.topic.id) ? '删除选中内容' : '删除选中分支',
                   run: () => {
-                    if (keepBox && removeBox()) return
+                    removeBox()
+                  },
+                })
+              else if (topic.parent)
+                items.push({
+                  id: 'deleteSelectedElements',
+                  label: '删除分支',
+                  run: () => {
                     const ids = branchIds(topics, [topic.id])
                     commit(topics.filter((t) => !ids.has(t.id)))
                     activate(topic.parent!)

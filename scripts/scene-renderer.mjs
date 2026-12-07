@@ -18,8 +18,16 @@ export function sceneRenderer() {
         const title = 'id: this.getFrameNameDOMId(f),'
         const allHits = 'pointerDownState.hit.allHitElements = this.getElementsAtPosition('
         const hitOptions = 'frameNameBound: isFrameLikeElement('
-        if (![hitListEnd, down, select, generic, title, allHits, hitOptions].every(anchor => code.includes(anchor)))
+        const pointerMove = 'onPointerMoveFromPointerDownHandler(pointerDownState) {\n    return withBatchedUpdatesThrottled('
+        if (![hitListEnd, down, select, generic, title, allHits, hitOptions, pointerMove].every(anchor => code.includes(anchor)))
           throw Error('Unsupported Excalidraw region gestures')
+        // Keep the last position before the pointer stops, even when WebKit delivers
+        // the entire drag within a frame. Both the marquee and its hits use it.
+        code = code.replace(pointerMove, `onPointerMoveFromPointerDownHandler(pointerDownState) {
+          const scheduleMove = this.state.activeTool.type === "selection"
+            ? fn => throttleRAF(withBatchedUpdates(fn), {trailing: true})
+            : withBatchedUpdatesThrottled;
+          return scheduleMove(`)
         code = code.replaceAll(hitOptions,
           'solidRegion: this.state.activeTool.type === "selection" || this.state.activeTool.type === "frame",\n        ' + hitOptions)
         code = code.replace(hitListEnd, `).concat(iframeLikes);

@@ -150,6 +150,61 @@ test('从导图内部留白框选多个子节点，批量删除后一次撤销',
   await expect(node('反馈细节')).toHaveCount(0)
 })
 
+test('框选擦到根节点即选中，混选子节点后删除整张导图可一次撤销', async ({ page }) => {
+  await page.goto('/')
+  const tree = page.getByRole('tree', { name: '体验设计', exact: true })
+  const root = tree.getByRole('treeitem', { name: '体验设计', exact: true })
+  const child = tree.getByRole('treeitem', { name: '空间布局', exact: true })
+  const selected = tree.locator('[aria-selected=true]')
+  const face = root.locator('.mind-map-face')
+  await face.hover()
+  const r = (await face.boundingBox())!
+  const c = (await child.locator('.mind-map-face').boundingBox())!
+  await page.mouse.move(r.x - 15, r.y + r.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(r.x + 3, r.y + r.height / 2 + 8, { steps: 8 })
+  await expect(root).toHaveAttribute('aria-selected', 'true')
+  await page.mouse.up()
+  await expect(selected).toHaveCount(1)
+
+  // Start in the space beside the middle branch and cross the right edge of the root.
+  await page.mouse.move(c.x + c.width + 10, c.y + c.height + 3)
+  await page.mouse.down()
+  await page.mouse.move(r.x + r.width - 3, r.y + r.height / 2, { steps: 14 })
+  await page.mouse.up()
+  await expect(root).toHaveAttribute('aria-selected', 'true')
+  await expect(child).toHaveAttribute('aria-selected', 'true')
+  await expect(selected).toHaveCount(2)
+  await page.keyboard.press('Backspace')
+  await expect(tree).toHaveCount(0)
+  await page.locator('.excalidraw').focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(root).toBeVisible()
+  await expect(child).toBeVisible()
+})
+
+test('仅有根节点的导图也显示框选反馈', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  await page.mouse.click(950, 700, { button: 'right' })
+  await page.getByRole('menuitem', { name: '新建思维导图' }).click()
+  const input = page.getByLabel('主题名称')
+  await input.fill('独立根节点')
+  await page.mouse.click(990, 790)
+  const root = page.getByRole('treeitem', { name: '独立根节点', exact: true })
+  const r = (await root.locator('.mind-map-face').boundingBox())!
+  await expect(root).toHaveAttribute('aria-selected', 'false')
+  await page.mouse.move(r.x - 15, r.y + r.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(r.x + 3, r.y + r.height / 2 + 8, { steps: 8 })
+  await page.mouse.up()
+  await expect(root).toHaveAttribute('aria-selected', 'true')
+  await root.locator('.mind-map-face').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除选中内容' }).click()
+  await expect(root).toHaveCount(0)
+  await expect(page.getByRole('tree', { name: '体验设计' })).toBeVisible()
+})
+
 test('拖出组件在落点创建，重叠的导图上仍可拖动缩放手柄', async ({ page }) => {
   await page.goto('/')
   const rail = page.getByRole('navigation', { name: '画布工具' })

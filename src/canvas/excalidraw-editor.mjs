@@ -1,4 +1,4 @@
-import { arrangeScene, CaptureUpdateAction, hashElementsVersion } from '@excalidraw/excalidraw'
+import { arrangeScene, CaptureUpdateAction, hashElementsVersion, newElementWith } from '@excalidraw/excalidraw'
 import { createShapeId } from './canvas-geometry.mjs'
 import { completeShape, shapeUtils, validateShape } from './canvas-record-schema.mjs'
 import { sceneRecords } from './excalidraw-records.mjs'
@@ -278,7 +278,7 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
       }
     }
     this.elements = this.elements.map((e) =>
-      removed.has(ownerId(e)) ? { ...e, isDeleted: true, version: e.version + 1 } : e
+      removed.has(ownerId(e)) ? newElementWith(e, { isDeleted: true }) : e
     )
     this.commit()
   }

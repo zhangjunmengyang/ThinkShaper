@@ -31,9 +31,9 @@ export function useTopicMarquee(editor: Editor) {
   const remove = useCallback(
     (snapshot: Picks = current.current) => {
       if (!snapshot.size || editor.getInstanceState().isReadonly) return false
-      const whole = editor
-        .getSelectedShapeIds()
-        .filter((id) => !editor.getShape(id)?.isLocked)
+      const whole = new Set(
+        editor.getSelectedShapeIds().filter((id) => !editor.getShape(id)?.isLocked),
+      )
       editor.run(() => {
         for (const [id, ids] of snapshot) {
           const shape = editor.getShape(id)
@@ -41,17 +41,15 @@ export function useTopicMarquee(editor: Editor) {
             !shape ||
             shape.isLocked ||
             shape.type !== 'mindmap' ||
-            whole.includes(id)
+            whole.has(id)
           )
             continue
           const topics = shape.props.topics as Topic[]
-          const children = new Set(
-            topics.filter((t) => t.parent).map((t) => t.id),
-          )
-          const removed = branchIds(
-            topics,
-            ids.filter((key) => children.has(key)),
-          )
+          if (topics.some((topic) => !topic.parent && ids.includes(topic.id))) {
+            whole.add(id)
+            continue
+          }
+          const removed = branchIds(topics, ids)
           if (removed.size)
             editor.updateShape(
               mindMapUpdate(
@@ -61,7 +59,7 @@ export function useTopicMarquee(editor: Editor) {
               ),
             )
         }
-        if (whole.length) editor.deleteShapes(whole)
+        if (whole.size) editor.deleteShapes([...whole])
       })
       clear()
       return true
@@ -112,7 +110,7 @@ export function useTopicMarquee(editor: Editor) {
       // Use the actual rendered positions once per gesture, including rotations and zoom.
       candidates ??= Array.from(
         host.querySelectorAll<SVGRectElement>(
-          '[data-mind-map][data-interactive] [data-topic]:not([data-hidden],[data-root]) > .mind-map-face',
+          '[data-mind-map][data-interactive] [data-topic]:not([data-hidden]) > .mind-map-face',
         ),
         (face) => {
           const bounds = face.getBoundingClientRect()
@@ -145,7 +143,6 @@ export function useTopicMarquee(editor: Editor) {
         ids.add(point.topic)
         next.set(point.map, ids)
       }
-      for (const id of editor.getSelectedShapeIds()) next.delete(id)
       publish(new Map([...next].map(([id, ids]) => [id, [...ids]])))
     }
     const stop = editor.api.onChange(() => {
