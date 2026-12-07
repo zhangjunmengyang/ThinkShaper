@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { Editor } from './canvas-engine'
 import type { Drop } from './mind-map-drop'
+import { fileCoverTitle } from './canvas-document-title'
 import { FileText } from 'lucide-react'
 import { isCanvasCard, scenePlanes } from './scene-planes.mjs'
 import { useTopicMarquee } from './use-topic-marquee'
@@ -10,11 +11,9 @@ import { CanvasMindMap } from './CanvasMindMap'
 
 export function MindMapLayer({
   editor,
-  onFile,
   onRead,
 }: {
   editor: Editor
-  onFile: (id: string) => void
   onRead: (id: string, topic?: string) => void
 }) {
   const host = scenePlanes(
@@ -102,13 +101,11 @@ export function MindMapLayer({
                 data-file-card=""
                 data-shape-id={element.id}
                 style={{ pointerEvents: interactive ? 'auto' : 'none' }}
-                onClick={() => onFile(element.id)}
+                onClick={() => onRead(element.id)}
               >
                 <FileText size={24} />
                 <span data-document-cover-title="">
-                  {element.customData.rightoo.shape.meta.workspaceName ||
-                    element.customData.rightoo.shape.meta.rightooSourceTitle ||
-                    '文档'}
+                  {fileCoverTitle(element.customData.rightoo.shape.meta)}
                 </span>
               </button>
             ) : (

@@ -375,5 +375,5 @@ test('按下后层的便签时抬起，拖放和刷新后仍在最前面', async
   await page.mouse.click(732, 445)
   const selection = page.getByRole('group', { name: '选中对象' })
   await selection.getByRole('button', { name: '文档视图' }).click()
-  await expect(page.getByRole('dialog').locator('.document-prose')).toHaveText('甲')
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('甲')
 })

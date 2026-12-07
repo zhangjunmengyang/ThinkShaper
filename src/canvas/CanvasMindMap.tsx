@@ -439,7 +439,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
             onDoubleClick={(e) => {
               if (editable()) {
                 e.stopPropagation()
-                activate(topic.id, true)
+                onRead(id, topic.id)
               }
             }}
           >

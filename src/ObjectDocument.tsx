@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import {
   ArrowDownRight,
@@ -21,9 +21,11 @@ import {
 } from './canvas/canvas-mind-map'
 import { entries, objectMarkdown } from './files'
 import { createWorkspaceTools } from './workspace-tools'
+import { canvasDocumentZoom } from './canvas/canvas-document-zoom'
+import { fileCoverTitle } from './canvas/canvas-document-title'
 import './object-document.css'
 
-export type DocumentTarget = { id: string; topic?: string }
+export type DocumentTarget = { id: string; topic?: string; canvas?: boolean; nested?: boolean }
 type Draft = { base: string; text: string; etag: string }
 
 export function ObjectDocument({
@@ -79,12 +81,17 @@ export function ObjectDocument({
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  const zoom = useRef<ReturnType<typeof canvasDocumentZoom>>(undefined)
+  useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
     if (!el.querySelector('textarea')) el.focus({ preventScroll: true })
-    return () => el.close()
-  }, [])
+    if (target.canvas && !target.nested) {
+      zoom.current = canvasDocumentZoom(editor, el, target.id, target.topic)
+      void zoom.current?.move(true)
+    }
+    return () => { zoom.current?.dispose(); zoom.current = undefined; el.close() }
+  }, [editor, target.id, target.topic, target.canvas, target.nested])
   const updateDraft = (next: Draft | null) => {
     setDraft(next)
     try {
@@ -126,14 +133,26 @@ export function ObjectDocument({
           expect: draft.etag,
         })
       updateDraft(null)
-      if (leave) onReturn()
+      if (leave) {
+        if (target.canvas && dialog.current) {
+          if (!zoom.current || dialog.current.dataset.spatialPhase === 'open') {
+            zoom.current?.dispose()
+            zoom.current = canvasDocumentZoom(editor, dialog.current, target.id, target.topic, true)
+          }
+          await zoom.current?.move(false)
+        }
+        onReturn()
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
-  const title = current?.title ?? item?.name ?? '文档已移除'
+  const note = shape?.type === 'note'
+  const noteTitle = note ? (markdown.split('\n',1)[0].replace(/^#\s+/, '') || '便签') : ''
+  const title = current?.title ?? (note ? noteTitle : shape?.meta.documentCard ? fileCoverTitle(shape.meta) : item?.name) ?? '文档已移除'
+  const prose = note ? markdown.slice(markdown.indexOf('\n') < 0 ? markdown.length : markdown.indexOf('\n') + 1) : markdown
   const mapRoot = topics?.find((t) => !t.parent)
   return (
     <dialog
@@ -228,13 +247,17 @@ export function ObjectDocument({
           />
         ) : (
           <>
-            {!/^#\s+/.test(markdown.trimStart()) && <h1>{title}</h1>}
+            {(note || !/^#\s+/.test(markdown.trimStart())) && <h1>{title}</h1>}
             {item?.kind === 'image' && item.data && (
               <img className="document-image" src={item.data} alt={title} />
             )}
-            {markdown ? (
+            {item?.data?.startsWith('data:audio/') && <audio className="media-preview" controls src={item.data} />}
+            {item?.data?.startsWith('data:video/') && <video className="media-preview" controls src={item.data} />}
+            {item?.data?.startsWith('data:application/pdf') && <object className="pdf-preview" type="application/pdf" data={item.data}><a href={item.data} download={item.name}>下载 PDF</a></object>}
+            {item?.kind === 'file' && item.data && !/^data:(text\/|audio\/|video\/|application\/pdf)/.test(item.data) && <a href={item.data} download={item.name}>下载原件</a>}
+            {prose ? (
               <div className="document-prose">
-                <Markdown>{markdown}</Markdown>
+                <Markdown>{prose}</Markdown>
               </div>
             ) : (
               !missing &&

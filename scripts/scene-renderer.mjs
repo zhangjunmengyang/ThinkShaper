@@ -70,7 +70,7 @@ export function sceneRenderer() {
         return {
           code:
             code.replace(hit, hit + '\n if(["selection", "frame"].includes(this.state.activeTool.type) && element.customData?.rightoo?.shape?.type === "mindmap" && !this.state.selectedElementIds[element.id]) return false;') +
-            '\nexport const arrangeScene = {bringForward: moveOneRight, sendBackward: moveOneLeft, bringToFront: moveAllRight, sendToBack: moveAllLeft};',
+            '\nexport const arrangeScene = {syncMovedIndices, bringForward: moveOneRight, sendBackward: moveOneLeft, bringToFront: moveAllRight, sendToBack: moveAllLeft};',
           map: null
         }
       }

@@ -5,6 +5,7 @@ import { createShapeId, toRichText } from './canvas/canvas-engine'
 import { textFromRichText } from './canvas/canvas-geometry.mjs'
 import type { Topic } from './canvas/canvas-mind-map'
 import { saveMindMap, layoutMindMap } from './canvas/canvas-mind-map'
+import { fileCoverTitle } from './canvas/canvas-document-title'
 import { outlineText, replaceBranchMarkdown } from './topic-document'
 export { outlineText } from './topic-document'
 export type Entry = {
@@ -97,6 +98,18 @@ export function parseOutline(input: string, title?: string): Topic[] {
   }
   return topics
 }
+// Keep the cover editable by the canvas text tool. Preserve the rest of the
+// Markdown verbatim, including blanks and indentation, when the cover changes.
+export function noteDocumentParts(value: string) {
+  const firstBreak = value.indexOf('\n')
+  const line = firstBreak < 0 ? value : value.slice(0, firstBreak)
+  const prefix = line.match(/^#\s+/)?.[0] || ''
+  return {
+    props: {richText: toRichText(line.slice(prefix.length))},
+    meta: {noteHeadingPrefix: prefix, noteMarkdownTail: firstBreak < 0 ? '' : value.slice(firstBreak)},
+  }
+}
+
 export function entries(editor: Editor): Entry[] {
   return projectEntries(
     editor.getCurrentPageShapes(),
@@ -133,10 +146,13 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
         safe(ts.find((t) => t.parent === null)?.title || '思维导图') + '.md'
     } else if (s.type === 'note' || s.type === 'text') {
       kind = 'note'
-      readText = () => textFromRichText(s.props.richText as any)
+      const cover = textFromRichText(s.props.richText as any)
+      readText = () => s.type === 'note' && typeof s.meta.noteMarkdownTail === 'string'
+        ? String(s.meta.noteHeadingPrefix || '') + cover + s.meta.noteMarkdownTail
+        : cover
       name = s.meta.workspaceName
         ? String(s.meta.workspaceName)
-        : safe((text = readText()).split('\n', 1)[0] || '便签') + '.md'
+        : safe(cover.split('\n', 1)[0].replace(/^#\s+/, '') || '便签') + '.md'
     } else if (s.type === 'image') {
       kind = 'image'
       const asset = files[s.props.assetId as string]
@@ -148,7 +164,8 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
     } else if (s.meta.documentCard) {
       kind = 'file'
       name = String(attachment?.name || s.meta.rightooSourceTitle || '文档')
-      text = String(attachment?.text ?? '')
+      if (s.meta.markdownFile) name = fileCoverTitle(s.meta) + '.md'
+      text = String(attachment?.text ?? s.meta.documentPreview ?? '')
       data = attachment?.data
     } else {
       name = (labels[s.type] || s.type) + '.json'
@@ -271,12 +288,13 @@ export function editEntry(editor: Editor, item: Entry, value: string) {
     editor.updateShape({
       id: item.id,
       type: shape.type,
-      props: { richText: toRichText(value) },
+      ...(shape.type === 'note' ? noteDocumentParts(value) : {props: { richText: toRichText(value) }}),
     })
     return
   }
   if (item.kind === 'file') {
-    const data = 'data:text/plain;charset=utf-8,' + encodeURIComponent(value)
+    const mime = item.data?.match(/^data:(text\/[a-z+.-]+)/i)?.[1] ?? 'text/plain'
+    const data = 'data:' + mime + ';charset=utf-8,' + encodeURIComponent(value)
     editor.updateShape({
       id: item.id,
       type: shape.type,

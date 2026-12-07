@@ -277,3 +277,16 @@
     opacity: 1;
   }
 }
+
+.object-document[data-spatial-phase] { animation: none; }
+.object-document[data-spatial-phase]::backdrop { background: transparent; }
+.object-document:is([data-spatial-phase='entering'],[data-spatial-phase='leaving']) {
+  overflow: hidden;
+  will-change: transform, clip-path;
+}
+.object-document[data-spatial-phase] > :is(.document-bar,.document-page) { opacity: var(--paper-reveal,1); }
+.document-zoom-cover {position:absolute; inset:0; pointer-events:none; overflow:hidden; opacity:calc(1 - var(--paper-reveal,1));}
+[data-document-title-motion] { position:absolute; left:0; top:0; z-index:3; pointer-events:none; transform-origin:0 0; overflow:hidden; overflow-wrap:break-word; }
+.workspace:has(.object-document[data-spatial-phase]) > :is(nav,.top-left,.conversation,.outline,.file-panel,.selection-tools,.view-controls) {
+  visibility:hidden;
+}

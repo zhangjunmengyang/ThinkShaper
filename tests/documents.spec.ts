@@ -138,7 +138,7 @@ test('拖动附件移动卡片，点击附件可打开原件与 Markdown 文档'
       mimeType: 'text/plain',
       buffer: Buffer.from('# 灵感\n\n一段正文。'),
     })
-  const card = page.locator('[data-file-card]').filter({ hasText: '随手记' })
+  const card = page.locator('[data-file-card]').filter({ hasText: '灵感' })
   const before = (await card.boundingBox())!
   const x = before.x + before.width / 2,
     y = before.y + before.height / 2
@@ -150,10 +150,6 @@ test('拖动附件移动卡片，点击附件可打开原件与 Markdown 文档'
     .poll(async () => (await card.boundingBox())!.x - before.x)
     .toBeCloseTo(90, 0)
   await card.click()
-  await page
-    .locator('.file-actions')
-    .getByRole('button', { name: '文档视图' })
-    .click()
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: '灵感' }),
   ).toBeVisible()
@@ -193,4 +189,34 @@ test('外部修改分支后文档保留本机草稿，重新打开能读到新�
   await doc.getByRole('button', { name: '完成编辑' }).click()
   await doc.getByRole('button', { name: '放弃草稿，查看最新内容' }).click()
   await expect(doc.getByText('从外部更新。')).toBeVisible()
+})
+
+test('独立 Markdown 文件卡从画布原位放大，编辑返回后封面同步', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const tool = page.getByRole('button', { name: '新建文档', exact: true })
+  const button = (await tool.boundingBox())!
+  await page.mouse.move(button.x + button.width/2, button.y + button.height/2)
+  await page.mouse.down()
+  await page.mouse.move(805, 320, {steps:7})
+  await page.mouse.up()
+  const card = page.locator('[data-file-card]').filter({hasText:'未命名文档'})
+  const bounds = (await card.boundingBox())!
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(805, 0)
+  await card.click()
+  const dialog = page.getByRole('dialog', { name:'文档视图' })
+  await expect(dialog).toHaveAttribute('data-spatial-phase','entering')
+  await expect(dialog).toHaveAttribute('data-spatial-phase','open')
+  await dialog.getByRole('button', {name:'Markdown', exact:true}).click()
+  await dialog.getByRole('textbox', {name:'Markdown 源文'}).fill('# 设计记录\n\n第二段正文。')
+  await dialog.getByRole('button', {name:'完成编辑'}).click()
+  await expect(dialog.getByRole('heading')).toHaveText('设计记录')
+  await dialog.getByRole('button', {name:'返回画布'}).click()
+  await expect(dialog).toHaveAttribute('data-spatial-phase','leaving')
+  await expect(dialog).toHaveCount(0)
+  const renamed = page.locator('[data-file-card]').filter({hasText:'设计记录'})
+  expect(await renamed.boundingBox()).toEqual(bounds)
+  await page.reload()
+  await renamed.click()
+  await expect(dialog.getByText('第二段正文。')).toBeVisible()
 })

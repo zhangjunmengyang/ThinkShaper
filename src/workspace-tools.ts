@@ -6,11 +6,13 @@ import {
   type FileMeta,
 } from './boards'
 import type { Editor } from './canvas/canvas-engine'
-import { createShapeId, toRichText } from './canvas/canvas-engine'
+import { createShapeId } from './canvas/canvas-engine'
+import { markdownFileCard } from './canvas-commands'
 import { layoutMindMap, type Topic } from './canvas/canvas-mind-map'
 import {
   entries,
   parseOutline,
+  noteDocumentParts,
   editEntry,
   objectMarkdown,
   writeObjectMarkdown,
@@ -129,6 +131,8 @@ export function applyFile(editor: Editor, id: string, file?: StoredFile) {
         ...shape.meta,
         workspaceDescription: shape.meta.workspaceDescription || '',
         workspaceMarkdown: shape.meta.workspaceMarkdown ?? null,
+        noteHeadingPrefix: shape.meta.noteHeadingPrefix ?? null,
+        noteMarkdownTail: shape.meta.noteMarkdownTail ?? null,
         sourceId: shape.meta.sourceId ?? '',
         sourceName: shape.meta.sourceName ?? '',
         sourceRevision: shape.meta.sourceRevision ?? null,
@@ -578,7 +582,7 @@ export function createWorkspaceTools(
       source,
       sourceExpect,
     }: {
-      kind: 'note' | 'map'
+      kind: 'note' | 'map' | 'file'
       name: string
       folder?: string
       content: string
@@ -587,8 +591,8 @@ export function createWorkspaceTools(
       sourceExpect?: string
     }) {
       return change(async () => {
-        if (kind !== 'note' && kind !== 'map')
-          throw Error('请选择便签或思维导图')
+        if (kind !== 'note' && kind !== 'map' && kind !== 'file')
+          throw Error('请选择便签、Markdown 文档或思维导图')
         if (typeof name !== 'string' || !name.trim() || name.includes('/'))
           throw Error('请输入文件名称，目录请用 folder')
         const filename = /\.md$/i.test(name) ? name : name + '.md'
@@ -618,6 +622,8 @@ export function createWorkspaceTools(
           topics[0].title = rootTitle
         }
         const layout = topics && layoutMindMap(topics)
+        const file = kind === 'file' ? markdownFileCard(filename, content) : null
+        const note = kind === 'note' ? noteDocumentParts(content) : null
         return () => {
           checkEditable(editor)
           const id = createShapeId()
@@ -628,8 +634,10 @@ export function createWorkspaceTools(
               id,
               parentId: parent,
               ...position,
-              type: topics ? 'mindmap' : 'note',
+              type: file?.type ?? (topics ? 'mindmap' : 'note'),
               meta: {
+                ...file?.meta,
+                ...note?.meta,
                 workspaceName: filename,
                 workspaceDescription: purpose,
                 createdAt: Date.now(),
@@ -644,7 +652,7 @@ export function createWorkspaceTools(
               props:
                 topics && layout
                   ? { topics, w: layout.w, h: layout.h }
-                  : { w: 192, h: 140, richText: toRichText(content) },
+                  : file?.props ?? { w: 192, h: 140, ...note?.props },
             })
           })
           return { ref: id, kind, name: filename }
@@ -798,19 +806,21 @@ export function createWorkspaceTools(
                 id,
                 type: editor.getShape(id)!.type,
                 meta: {
-                  ...(content === undefined ? {} : { workspaceName: name }),
+                  ...(content !== undefined && editor.getShape(id)?.meta.workspaceName ? { workspaceName: name } : {}),
                   ...metadata,
                 },
               })
-            } else
+            } else {
+              const note = noteDocumentParts(content!)
               editor.createShape({
                 id,
                 type: 'note',
                 parentId: parent,
                 ...freePosition(editor, parent),
-                meta: { workspaceName: name, ...metadata },
-                props: { richText: toRichText(content!), w: 192, h: 140 },
+                meta: { ...note.meta, workspaceName: name, ...metadata },
+                props: { ...note.props, w: 192, h: 140 },
               })
+            }
           })
           return { ref: id }
         }

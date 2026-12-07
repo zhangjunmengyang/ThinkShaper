@@ -135,7 +135,10 @@ export function attachCanvasCardGestures(
   window.addEventListener('pointerup', endFile)
   window.addEventListener('pointercancel', cancelFile)
   window.addEventListener('blur', cancelFile)
+  let nativePick: string | undefined
+  let attached = true
   const stopPicking = api.onPointerDown((tool, pointer, event) => {
+    nativePick = undefined
     const hit = pointer.hit.element
     if (
       tool.type === 'selection' &&
@@ -148,11 +151,21 @@ export function attachCanvasCardGestures(
       !event.metaKey &&
       !event.altKey
     ) {
+      nativePick = hit.id
       editor.pickUp(hit.id, true)
     }
   })
+  const stopDrop = api.onPointerUp(() => {
+    const id = nativePick
+    nativePick = undefined
+    // The native drop may reinsert a shape beside a frame while assigning its
+    // membership. Reconcile that final order after the same pointer event.
+    if (id) queueMicrotask(() => { if (attached) editor.pickUp(id, true) })
+  })
   return () => {
+    attached = false
     cancelFile()
+    stopDrop()
     stopPicking()
     window.removeEventListener('pointermove', moveFile, true)
     window.removeEventListener('pointerup', endFile)

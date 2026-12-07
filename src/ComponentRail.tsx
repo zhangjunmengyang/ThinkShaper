@@ -4,6 +4,7 @@ import {
   StickyNote,
   Network,
   Paperclip,
+  FileText,
   Sparkles,
   Type,
   Square,
@@ -18,6 +19,7 @@ const groups = [
   [
     ['note', StickyNote, '便签'],
     ['map', Network, '思维导图'],
+    ['document', FileText, '新建文档'],
     ['file', Paperclip, '添加文件'],
     ['intake', Sparkles, '整理资料'],
   ],
@@ -35,7 +37,7 @@ const groups = [
 export type PaletteItem = (typeof groups)[number][number][0]
 export type DrawingTool = Exclude<
   PaletteItem,
-  'note' | 'map' | 'file' | 'intake'
+  'note' | 'map' | 'document' | 'file' | 'intake'
 >
 
 export function ComponentRail({

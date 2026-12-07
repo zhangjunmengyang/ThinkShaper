@@ -30,8 +30,8 @@ export const Canvas = memo(function Canvas({
   onError: (message: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null),
-    callbacks = useRef({ onReady, onDocument, onError })
-  callbacks.current = { onReady, onDocument, onError }
+    callbacks = useRef({ onReady, onDocument, onRead, onError })
+  callbacks.current = { onReady, onDocument, onRead, onError }
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null),
     [editor, setEditor] = useState<Editor | null>(null)
   useEffect(() => {
@@ -121,8 +121,14 @@ export const Canvas = memo(function Canvas({
     const hitEvents = ['pointerdown', 'contextmenu', 'dblclick', 'click']
     for (const type of hitEvents) el.addEventListener(type, occlusion, true)
     const gestures = attachCanvasCardGestures(el, ed)
+    let directHit: string | undefined
+    const stopHit = api.onPointerDown((_tool, pointer) => {
+      const hit = pointer.hit.element
+      directHit = hit && !pointer.resize.isResizing ? ((hit.type === 'text' && hit.containerId) || hit.id) : undefined
+    })
     const dbl = (event: MouseEvent) => {
       if (
+        event.detail < 2 ||
         !ready ||
         failed ||
         !(event.target instanceof Element) ||
@@ -132,7 +138,12 @@ export const Canvas = memo(function Canvas({
         return
       const pt = ed.screenToPage({ x: event.clientX, y: event.clientY }),
         hit = ed.getShapeAtPoint(pt)
-      if (!hit) {
+      const selected = directHit && ed.getShape(directHit.startsWith('shape:') ? directHit : 'shape:' + directHit)
+      if (selected && ['note','image'].includes(selected.type)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        callbacks.current.onRead(selected.id)
+      } else if (!hit) {
         event.stopImmediatePropagation()
         event.preventDefault()
         addNote(ed, pt)
@@ -145,6 +156,7 @@ export const Canvas = memo(function Canvas({
       disposed = true
       Reflect.deleteProperty(window, 'thinkshaper')
       session.replace = () => {}
+      stopHit()
       unsubscribe()
       save()
       view()
@@ -190,7 +202,7 @@ export const Canvas = memo(function Canvas({
           if (element.link?.startsWith('rightoo:')) {
             event.preventDefault()
             if (element.customData?.rightoo?.shape?.meta?.documentCard)
-              callbacks.current.onDocument(element.id)
+              callbacks.current.onRead(element.id)
           }
         }}
         renderEmbeddable={() => <span data-card-placeholder="" />}
@@ -206,7 +218,6 @@ export const Canvas = memo(function Canvas({
         <MindMapLayer
           onRead={onRead}
           editor={editor}
-          onFile={(id) => callbacks.current.onDocument(id)}
         />
       )}
       {editor && <CanvasNoteInk editor={editor} dark={false} />}

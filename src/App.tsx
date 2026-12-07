@@ -28,6 +28,7 @@ import {
 } from './boards'
 import {
   addMap,
+  addMarkdownFile,
   addNote,
   attachFile,
   focusShapes,
@@ -101,7 +102,9 @@ export function App() {
     [dragging, setDragging] = useState(false),
     [, refresh] = useState(0)
   const [reading, setReading] = useState<DocumentTarget | null>(null)
-  const readObject = useCallback((id: string, topic?: string) => setReading({ id, topic }), [])
+  const readObject = useCallback((id: string, topic?: string) => {
+    setReading({ id: id.startsWith('shape:') ? id : 'shape:' + id, topic, canvas: true })
+  }, [])
   const agent = useCanvasAgent(editor, session)
   const localAgent = useLocalAgent(editor, session)
   const fileAt = useRef<Point | undefined>(undefined)
@@ -364,6 +367,9 @@ export function App() {
       case 'map':
         createMindMap(editor, '中心主题', at ?? point(), !at)
         break
+      case 'document':
+        addMarkdownFile(editor, at ?? point())
+        break
       case 'file':
         fileAt.current = at
         filesInput.current?.click()
@@ -579,16 +585,16 @@ export function App() {
           key={session?.board.id + String(documentId)}
           editor={editor}
           initialId={documentId}
-          onRead={readObject}
+          onRead={(id) => setReading({id})}
           onClose={() => setPanel(null)}
           onNotice={notify}
         />
       )}
       {reading && editor && session && <ObjectDocument key={JSON.stringify(reading)}
-        editor={editor} session={session} target={reading} onNavigate={setReading}
+        editor={editor} session={session} target={reading} onNavigate={(target) => setReading({...target, canvas: reading.canvas, nested: true})}
         onReturn={() => {
           setReading(null)
-          if (panel === 'files') setPanel(null)
+          if (!reading.canvas) return
           const shape = editor.getShape(reading.id)
           if (!shape) return
           const svg = editor.getContainer().querySelector<SVGSVGElement>('[data-mind-map="' + CSS.escape(shape.id) + '"]')

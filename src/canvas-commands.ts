@@ -29,6 +29,27 @@ export function addNote(
   if (edit) editor.setEditingShape(id)
   return id
 }
+export function markdownFileCard(name: string, text: string) {
+  return {
+    type: 'embed', props: {w:300,h:100},
+    meta: {
+      documentCard:true, documentCardLayout:'compact', markdownFile:true,
+      attachment:{name, text, data:'data:text/markdown;charset=utf-8,' + encodeURIComponent(text)}
+    }
+  } as const
+}
+
+export function addMarkdownFile(editor: Editor, point: Point) {
+  const id = createShapeId()
+  editor.api.setActiveTool({type:'selection'})
+  editor.createShape({
+    ...markdownFileCard('未命名文档.md', '# 未命名文档'),
+    id, x:point.x-150, y:point.y-50,
+  })
+  editor.select(id)
+  return id
+}
+
 export function addMap(
   editor: Editor,
   point: Point,

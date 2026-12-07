@@ -22,7 +22,7 @@ import { AgentFiles } from './AgentFiles'
 import { FileTimeline } from './FileTimeline'
 import { createWorkspaceTools } from './workspace-tools'
 import { toRichText } from './canvas/canvas-engine'
-import { descriptionLimit, usesTextContent } from './files'
+import { descriptionLimit, usesTextContent, noteDocumentParts } from './files'
 import { replaceBranchMarkdown } from './topic-document'
 import {
   layoutMindMap,
@@ -489,8 +489,11 @@ export function FilePanel({
                               ...update,
                               props: { ...shape.props, ...update.props },
                             })
-                          } else if (entry.kind === 'note')
-                            shape.props.richText = toRichText(draft)
+                          } else if (shape.type === 'note') {
+                            const parts = noteDocumentParts(draft)
+                            Object.assign(shape.meta, parts.meta)
+                            Object.assign(shape.props, parts.props)
+                          } else if (entry.kind === 'note') shape.props.richText = toRichText(draft)
                           else {
                             entry.data =
                               'data:text/plain;charset=utf-8,' +
