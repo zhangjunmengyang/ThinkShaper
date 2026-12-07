@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom'
+import { cameraPreview } from './camera-preview'
 import type { Editor } from './canvas-engine'
 
 type Camera = ReturnType<Editor['getCamera']>
@@ -8,6 +10,7 @@ const clampZoom = (z: number) => Math.max(0.15, Math.min(4, z))
 export function attachViewportGestures(
   editor: Editor,
   mode: 'mouse' | 'trackpad',
+  showZoom: (zoom: number) => void,
 ) {
   const host = editor.getContainer()
   let pending: Camera | undefined
@@ -25,21 +28,43 @@ export function attachViewportGestures(
       }
     | undefined
   const viewport = () => (bounds ??= editor.getViewportScreenBounds())
+  let preview: ReturnType<typeof cameraPreview>
+  let displayed: Camera | undefined
+  const commit = (camera: Camera, moving: boolean) => {
+    preview?.clear()
+    preview = undefined
+    // Switch all native and DOM layers to the same camera before the browser paints.
+    flushSync(() => editor.setCamera(camera, { moving }))
+  }
   const flush = () => {
     frame = 0
-    if (pending) editor.setCamera(pending, { moving: true })
-    pending = undefined
+    if (pending) {
+      commit(pending, true)
+      displayed = pending
+      pending = undefined
+    }
+    if (displayed) showZoom(Math.round(displayed.z * 100))
   }
   const settle = () => {
     cancelAnimationFrame(frame)
     frame = 0
-    if (pending) editor.setCamera(pending)
-    pending = undefined
+    const final = pending ?? displayed
+    if (final) commit(final, false)
+    pending = displayed = undefined
     bounds = undefined
     editor.finishCameraMotion()
   }
   const queue = (camera: Camera) => {
-    pending = camera
+    const v = viewport()
+    preview ??= cameraPreview(editor, v.w, v.h)
+    // CSS writes can join the next compositor transaction immediately. Batch
+    // only the expensive backing repaint and the React zoom label to a frame.
+    if (preview?.draw(camera)) {
+      displayed = camera
+      pending = undefined
+    } else {
+      pending = camera
+    }
     if (!frame) frame = requestAnimationFrame(flush)
     clearTimeout(idle)
     idle = window.setTimeout(settle, 120)
@@ -57,7 +82,7 @@ export function attachViewportGestures(
     if (!(e.target instanceof Element) || isEditorInput(e.target)) return
     capture(e)
     if (pinch) return
-    const c = pending ?? editor.getCamera()
+    const c = pending ?? displayed ?? editor.getCamera()
     const v = viewport()
     const units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? v.h : 1
     if (mode === 'trackpad' && !e.ctrlKey && !e.metaKey) {
@@ -91,7 +116,7 @@ export function attachViewportGestures(
           : null
     if (!target || !host.contains(target) || isEditorInput(target)) return
     capture(e)
-    const c = pending ?? editor.getCamera(),
+    const c = pending ?? displayed ?? editor.getCamera(),
       v = viewport()
     const px = x ?? v.x + v.w / 2,
       py = y ?? v.y + v.h / 2
@@ -138,6 +163,18 @@ export function attachViewportGestures(
   document.addEventListener('gesturestart', start, options)
   document.addEventListener('gesturechange', change, options)
   document.addEventListener('gestureend', end, options)
+  const interrupt = () => {
+    if (pending || displayed) reset()
+  }
+  const stopEdits = editor.store.listen(interrupt, { scope: 'document' })
+  const inputs = [
+    'pointerdown',
+    'keydown',
+    'contextmenu',
+    'pagehide',
+    'visibilitychange',
+  ] as const
+  for (const type of inputs) window.addEventListener(type, interrupt, true)
   window.addEventListener('resize', reset)
   window.addEventListener('blur', reset)
   return () => {
@@ -145,10 +182,16 @@ export function attachViewportGestures(
     document.removeEventListener('gesturestart', start, true)
     document.removeEventListener('gesturechange', change, true)
     document.removeEventListener('gestureend', end, true)
+    stopEdits()
+    for (const type of inputs) window.removeEventListener(type, interrupt, true)
     window.removeEventListener('resize', reset)
     window.removeEventListener('blur', reset)
     cancelAnimationFrame(frame)
     clearTimeout(idle)
-    if (!editor.disposed) settle()
+    preview?.clear()
+    if (!editor.disposed && (pending || displayed)) {
+      editor.setCamera((pending ?? displayed)!)
+      editor.finishCameraMotion()
+    }
   }
 }

@@ -389,8 +389,8 @@ test('双指捏合以指间位置为中心，跟随移动并保留最终比例',
   const b = (await root.boundingBox())!
   const x = b.x + b.width / 2,
     y = b.y + b.height / 2
-  await page.evaluate(
-    ({ x, y }) => {
+  const preview = await root.evaluate(
+    (root, { x, y }) => {
       const el = document.querySelector('canvas.interactive')!
       const gesture = (type: string, scale: number, dx: number, dy: number) => {
         const e = new Event(type, { bubbles: true, cancelable: true })
@@ -399,11 +399,22 @@ test('双指捏合以指间位置为中心，跟随移动并保留最终比例',
       }
       gesture('gesturestart', 1, 0, 0)
       gesture('gesturechange', 1.2, 12, 8)
+      const box = root.getBoundingClientRect()
+      const result = {
+        cached: !!document.querySelector('[data-camera-preview] canvas.static'),
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+      }
       gesture('gesturechange', 1.4, 30, 20)
       gesture('gestureend', 1.4, 30, 20)
+      return result
     },
     { x, y },
   )
+  expect(preview.cached).toBe(true)
+  expect(Math.abs(preview.x - x - 12)).toBeLessThan(1)
+  expect(Math.abs(preview.y - y - 8)).toBeLessThan(1)
+  await expect(page.locator('[data-camera-preview]')).toHaveCount(0)
   await expect(page.locator('.zoom-value')).toHaveText('140%')
   const after = (await root.boundingBox())!
   expect(Math.abs(after.x + after.width / 2 - x - 30)).toBeLessThan(1)

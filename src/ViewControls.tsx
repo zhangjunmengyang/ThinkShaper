@@ -66,7 +66,7 @@ export function ViewControls({
   }, [open])
   useEffect(() => {
     if (!editor) return
-    return attachViewportGestures(editor, mode)
+    return attachViewportGestures(editor, mode, setZoom)
   }, [mode, editor])
   useEffect(() => {
     if (!editor || mode !== 'mouse') return
