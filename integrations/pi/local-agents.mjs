@@ -4,15 +4,6 @@ import { access, mkdtemp, writeFile, rm, mkdir } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join, delimiter } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import {
-  ListToolsRequestSchema,
-  CallToolRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js'
-import { Check } from 'typebox/value'
-import { canvasTools } from './index.mjs'
-
 const run = promisify(execFile)
 export const clients = { codex: 'Codex', claude: 'Claude Code' }
 
@@ -70,6 +61,13 @@ export async function handleCanvasMcp(req, res, workspace) {
     res.writeHead(405, { Allow: 'POST' }).end()
     return
   }
+  const [{ Server }, { StreamableHTTPServerTransport }, { ListToolsRequestSchema, CallToolRequestSchema }, { Check }, { canvasTools }] = await Promise.all([
+    import('@modelcontextprotocol/sdk/server/index.js'),
+    import('@modelcontextprotocol/sdk/server/streamableHttp.js'),
+    import('@modelcontextprotocol/sdk/types.js'),
+    import('typebox/value'),
+    import('./index.mjs'),
+  ])
   const tools = canvasTools(workspace)
   const server = new Server(
     { name: 'thinkshaper', version: '1.0.0' },

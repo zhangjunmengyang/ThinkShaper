@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
-import { createCanvasSession } from './index.mjs'
-import { configDir, loadModels } from './model-config.mjs'
+import { configDir, listModels, loadModels } from './model-config.mjs'
 
 import {
   clients,
@@ -201,6 +200,8 @@ export function attachPiServer(
           session?.dispose()
           session = undefined
           if (current.cancelled || disposed) return
+          const { createCanvasSession } = await import('./index.mjs')
+          if (disposed || current.cancelled) return
           const opened = await createCanvasSession(workspace, {
             agentDir: dir,
             model: chosen.model,
@@ -315,13 +316,7 @@ export function attachPiServer(
       return
     }
     try {
-      const c = await loadModels(dir)
-      res.end(
-        JSON.stringify({
-          models: c.models.map(({ id, name }) => ({ id, name })),
-          defaultModel: c.preferred?.id,
-        }),
-      )
+      res.end(JSON.stringify(await listModels(dir)))
     } catch {
       res.statusCode = 503
       res.end(JSON.stringify({ error: '无法加载本机模型配置' }))

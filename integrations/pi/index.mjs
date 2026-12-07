@@ -1,10 +1,3 @@
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  getAgentDir,
-  SessionManager,
-  SettingsManager,
-} from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 
 const string = Type.String()
@@ -152,6 +145,8 @@ export function canvasTools(workspace) {
 
 /** The host supplies the seven canvas methods directly or through its transport. */
 export async function createCanvasSession(workspace, options = {}) {
+  const { createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager, SettingsManager } =
+    await import('@earendil-works/pi-coding-agent')
   const cwd = options.cwd ?? process.cwd()
   const agentDir = options.agentDir ?? getAgentDir()
   const settingsManager = options.settingsManager ?? SettingsManager.inMemory()
