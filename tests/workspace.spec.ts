@@ -77,7 +77,7 @@ test('文件的六个工具、陈旧写入、恢复单个文件和逐层预览',
   expect(result).toEqual({
     rejected: true,
     moved: true,
-    content: '第一版',
+    content: '# 第一版\n\n>',
     actions: ['删除', '移动', '修改', '新增'],
   })
   await page.locator('button[title="画布文件夹"]').click()
@@ -100,7 +100,7 @@ test('两个窗口的编辑草稿并排选择，保留文件历史', async ({ pa
       .write({ path: '共同编辑.md', content: '最初的文字' })
   })
   await page.locator('button[title="画布文件夹"]').click()
-  await page.getByRole('button', { name: '共同编辑.md', exact: true }).click()
+  await page.getByRole('button', { name: '文件信息 共同编辑.md', exact: true }).click()
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByLabel('文件内容').fill('窗口一的草稿')
   const other = await context.newPage()
@@ -123,7 +123,7 @@ test('两个窗口的编辑草稿并排选择，保留文件历史', async ({ pa
         return (await t.read({ path: '共同编辑.md' })).content
       }),
     )
-    .toBe('窗口一的草稿')
+    .toBe('# 窗口一的草稿\n\n>')
   await page.reload()
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const history = await page.evaluate(async () => {
@@ -150,7 +150,44 @@ test('恢复已删除的文件夹同时找回子目录和子文件', async ({ pa
       deleted: changes.items.filter((e: any) => e.action === '删除').length,
     }
   })
-  expect(result).toEqual({ content: '原始资料', deleted: 3 })
+  expect(result).toEqual({ content: '# 原始资料\n\n>', deleted: 3 })
+})
+
+test('同一画布的操作按作者分开记，单文件恢复追加新记录', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const result = await page.evaluate(async () => {
+    const ws = (window as any).thinkshaper.workspace
+    const human = ws('你'), codex = ws('Codex'), claude = ws('Claude Code')
+    const a = '作者甲.md', b = '作者乙.md'
+    await human.write({ path: a, content: '初稿' })
+    const base = await codex.read({ path: a, scope: 'metadata' })
+    await Promise.all([
+      codex.write({ path: a, content: '第二版', expect: base.etag }),
+      claude.write({ path: b, content: '独立资料' }),
+    ])
+    const readOnly = await human.list({ history: true })
+    await claude.read({ path: a })
+    const unchanged = await human.list({ history: true })
+    await human.read({ path: a })
+    await human.write({ path: a, from: base.ref + '@' + base.revision })
+    const log = await human.list({ path: a, history: true })
+    const other = await human.list({ path: b, history: true })
+    return {
+      actors: log.items.map((v: any) => [v.by, v.action]),
+      restoredFrom: log.items[0].restoredFrom, base: base.revision,
+      otherActor: other.items[0].by,
+      ordered: log.items[0].v > other.items[0].v && other.items[0].v !== log.items[1].v,
+      readUnchanged: unchanged.total === readOnly.total,
+      content: (await human.read({ path: a })).content,
+      otherContent: (await human.read({ path: b })).content,
+    }
+  })
+  expect(result.actors).toEqual([['你', '恢复'], ['Codex', '修改'], ['你', '新增']])
+  expect(result.restoredFrom).toBe(result.base)
+  expect(result.otherActor).toBe('Claude Code')
+  expect(result.ordered && result.readUnchanged).toBe(true)
+  expect([result.content, result.otherContent]).toEqual(['# 初稿\n\n>', '# 独立资料\n\n>'])
 })
 
 test('画布和文件从创建起提供可独立发现、修改和恢复的描述', async ({ page }) => {
@@ -233,15 +270,15 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
   expect(info.rejected).toBe(true)
   expect(info.auto).toMatchObject({
     descriptionSource: 'auto',
-    description: '原文资料',
+    description: '',
   })
   expect(info.moved.name).toBe('访谈纪要.md')
   expect(info.moved.description).toBe(info.created.description)
   expect(info.historical.description).toBe(info.created.description)
   expect(info.restored.description).toBe(info.created.description)
-  expect(info.live.content).toBe('原文资料')
+  expect(info.live.content).toBe('# 原文资料\n\n> ' + info.created.description)
   await page.locator('button[title="画布文件夹"]').click()
-  await page.getByRole('button', { name: '访谈纪要.md', exact: true }).click()
+  await page.getByRole('button', { name: '文件信息 访谈纪要.md', exact: true }).click()
   await page.getByRole('button', { name: '编辑描述' }).click()
   await page.getByLabel('文件描述').fill('用于归纳访谈里的主要问题')
   await page.getByRole('button', { name: '保存描述' }).click()
@@ -268,7 +305,7 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
   )
   await expect(page.locator('.file-body')).toHaveCount(0)
   await page.getByRole('button', { name: '打开文件' }).click()
-  await expect(page.locator('.file-body')).toHaveText('原文资料')
+  await expect(page.locator('.file-body')).toHaveText('# 原文资料\n\n> 用于归纳访谈里的主要问题')
 })
 
 test('文件视图可下载原件，刷新后仍可单独读取描述', async ({ page }) => {
@@ -306,7 +343,7 @@ test('文件视图可下载原件，刷新后仍可单独读取描述', async ({
   await page.getByPlaceholder('搜索文件').fill('会议.wav')
   await page
     .locator('.file-list')
-    .getByRole('button', { name: '会议.wav', exact: true })
+    .getByRole('button', { name: '文件信息 会议.wav', exact: true })
     .click()
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: '下载', exact: true }).click()

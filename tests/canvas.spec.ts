@@ -20,7 +20,7 @@ test('主题右键与幕布快捷键共享同一棵树，刷新后恢复', async
   await topic('分支手感').click({ button: 'right' })
   await action('整张导图').hover()
   await action('查看大纲文件').click()
-  await expect(page.locator('.file-body')).toContainText('分支手感')
+  await expect(page.getByRole('dialog',{name:'文档视图'})).toContainText('分支手感')
 })
 
 test('资料预览、生成和版本副本保留可编辑的大纲', async ({ page }) => {

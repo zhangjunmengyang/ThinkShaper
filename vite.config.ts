@@ -24,7 +24,9 @@ export default defineConfig({
       .digest('hex')
       .slice(0, 8),
   plugins: [sceneRenderer(), react(), piServer()],
-  optimizeDeps: { rolldownOptions: { plugins: [sceneRenderer()] } },
+  optimizeDeps: { include: ['@floating-ui/dom', '@milkdown/kit/preset/gfm', '@milkdown/kit/prose', '@milkdown/crepe', '@milkdown/kit/core', '@milkdown/kit/prose/state', '@milkdown/kit/prose/tables',
+    '@milkdown/kit/plugin/listener', '@milkdown/kit/plugin/upload', '@milkdown/kit/preset/commonmark', '@milkdown/kit/utils'],
+    rolldownOptions: { plugins: [sceneRenderer()] } },
   resolve: {
     alias: [{ find: /^@excalidraw\/excalidraw$/, replacement: engine }],
     dedupe: ['react', 'react-dom', 'clsx'],

@@ -1,11 +1,12 @@
 import { noteCovers } from './excalidraw-note-covers.mjs'
 import { restoreElements } from '@excalidraw/excalidraw'
 import { migrateLegacyRecords, pageRecords, sceneRecords } from './excalidraw-records.mjs'
-import { shapeElements } from './excalidraw-shapes.mjs'
+import { nativeId, shapeElements } from './excalidraw-shapes.mjs'
 import { migrateArrowBindings } from './excalidraw-bindings.mjs'
 import { validateShape } from './canvas-record-schema.mjs'
 import { layoutFixedCanvasText } from './canvas-fixed-text-layout.mjs'
 import { compactDocumentCards } from './canvas-document-card-layout.mjs'
+import { migrateMarkdownCard } from './note-document'
 
 function validateFiles(files) {
   if (!files || typeof files !== 'object' || Array.isArray(files)) {
@@ -23,7 +24,17 @@ function validateFiles(files) {
   }
   return files
 }
-function nativeSnapshot(snapshot) {
+function migrateCard(record) {
+  const data = record.meta.attachment?.data
+  if (record.type === 'video' && !record.meta.documentCard) {
+    return { ...record, meta: { ...record.meta, documentCard: true } }
+  }
+  if (record.type === 'embed' && data?.startsWith('data:video/')) {
+    return { ...record, type: 'video', props: { ...record.props, h: record.props.w * 9 / 16 + 32 } }
+  }
+  return migrateMarkdownCard(record)
+}
+function nativeSnapshot(snapshot, palette) {
   const saved = snapshot.excalidraw
   if (
     saved.version !== 1 ||
@@ -60,9 +71,14 @@ function nativeSnapshot(snapshot) {
       }
     }
     // Older boards used an embeddable link to host the topic tree.
-    const normalized = scene.elements.map(e => e.customData?.rightoo?.shape?.type === 'mindmap'
-      ? { ...e, type: 'rectangle', link: null, strokeColor: 'transparent', backgroundColor: 'transparent' }
-      : e)
+    const frameIds = new Map(scene.elements.filter(e => e.type === 'frame').map(e => [nativeId(e.id), e.id]))
+    const normalized = scene.elements.map(e => {
+      const frameId = e.frameId && frameIds.get(nativeId(e.frameId))
+      const element = frameId && e.frameId !== frameId ? { ...e, frameId } : e
+      return element.customData?.rightoo?.shape?.type === 'mindmap'
+        ? { ...element, type: 'rectangle', link: null, strokeColor: 'transparent', backgroundColor: 'transparent' }
+        : element
+    })
     const elements = restoreElements(normalized, null, {
       repairBindings: false,
       refreshDimensions: false
@@ -71,8 +87,17 @@ function nativeSnapshot(snapshot) {
       throw new Error('Canvas contains an unsupported element')
     }
     const groups = scene.groups.map(validateShape)
-    sceneRecords(elements, groups, page.id)
-    scenes[page.id] = { elements: noteCovers(compactDocumentCards(layoutFixedCanvasText(elements))), groups }
+    const records = sceneRecords(elements, groups, page.id)
+    const replacements = new Map()
+    for (const element of elements) {
+      if (element.isDeleted || element.type !== 'embeddable') continue
+      const record = records.get(nativeId(element.id))
+      if (!record) continue
+      const note = migrateCard(record)
+      if (note !== record) replacements.set(element.id, shapeElements(note, records, palette, elements))
+    }
+    const migrated = replacements.size ? elements.flatMap(el => replacements.get(el.id) || el) : elements
+    scenes[page.id] = { elements: noteCovers(compactDocumentCards(layoutFixedCanvasText(migrated))), groups }
   }
   return {
     pages: saved.pages,
@@ -84,7 +109,7 @@ function nativeSnapshot(snapshot) {
 }
 export function prepareCanvasSnapshot(snapshot, palette) {
   if (snapshot.excalidraw) {
-    return nativeSnapshot(snapshot)
+    return nativeSnapshot(snapshot, palette)
   }
   const old = migrateLegacyRecords(snapshot),
     files = {},
@@ -109,7 +134,7 @@ export function prepareCanvasSnapshot(snapshot, palette) {
   validateFiles(files)
   for (const page of old.pages) {
     const records = new Map(pageRecords(old.records, page.id).map((s) => [s.id, s]))
-    const elements = [...records.values()].flatMap((s) => shapeElements(s, records, palette))
+    const elements = [...records.values()].flatMap((s) => shapeElements(migrateCard(s), records, palette))
     for (const e of elements) {
       if (e.type === 'image' && !files[e.fileId]) {
         throw new Error('Canvas image asset is missing')

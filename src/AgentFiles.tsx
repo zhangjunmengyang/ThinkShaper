@@ -81,7 +81,8 @@ export function AgentFiles({
         })
       : here.kind === 'folder' || !here.path
         ? tools.list({
-            ...(here.path ? { path: here.path, depth: 1 } : {}),
+            ...(here.path ? { path: here.path } : {}),
+            ...(here.path || !here.match ? { depth: 1 } : {}),
             ...(here.match ? { match: here.match } : {}),
             cursor: here.cursor,
           })

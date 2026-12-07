@@ -15,6 +15,7 @@ export class Box {
   containsPoint(p: { x: number; y: number }): boolean
 }
 export function createShapeId(value?: string): string
+export function nativeId(id: string): string
 export function toRichText(text?: string): RichText
 export function compressLegacySegments(segments: unknown[]): unknown[]
 export function textFromRichText(node: unknown): string

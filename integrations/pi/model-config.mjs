@@ -6,7 +6,7 @@ export const configDir =
   process.env.THINKSHAPER_CONFIG_DIR ||
   (process.platform === 'darwin'
     ? join(homedir(), 'Library', 'Application Support', 'ThinkShaper')
-    : join(homedir(), '.config', 'thinkshaper'))
+    : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'thinkshaper'))
 
 async function readConfig(dir) {
   return readFile(join(dir, 'models.json'), 'utf8')
@@ -44,6 +44,11 @@ function configuredModels(config, resolve) {
 
 // The picker only needs labels. Opening a board must not initialize providers
 // or touch credentials before a user starts a model session.
+export async function hasVisionModel(dir = configDir) {
+  const config = await readConfig(dir)
+  return Object.values(config.providers || {}).some(provider =>
+    provider.models?.some(model => model.input?.includes('image')))
+}
 export async function listModels(dir = configDir) {
   const config = await readConfig(dir)
   const { models, preferred } = configuredModels(config, (_provider, entry) =>

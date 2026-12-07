@@ -1,4 +1,5 @@
 import { noteDocumentParts } from './canvas/note-document'
+import { centeredPlacement } from './canvas/region-placement'
 import { createShapeId, toRichText, type Editor } from './canvas/canvas-engine'
 import { textFromRichText } from './canvas/canvas-geometry.mjs'
 import { layoutMindMap, type Topic } from './canvas/canvas-mind-map'
@@ -13,12 +14,12 @@ export function addNote(
   const id = createShapeId()
   editor.api.setActiveTool({ type: 'selection' })
   const note = noteDocumentParts(text)
+  const { x, y, parentId } = centeredPlacement(editor, point, 192, 140)
   editor.createShape({
     id,
     meta: note.meta,
     type: 'note',
-    x: point.x - 96,
-    y: point.y - 70,
+    x, y, parentId,
     props: {
       w: 192,
       h: 140,
@@ -32,27 +33,6 @@ export function addNote(
   if (edit) editor.setEditingShape(id)
   return id
 }
-export function markdownFileCard(name: string, text: string) {
-  return {
-    type: 'embed', props: {w:300,h:100},
-    meta: {
-      documentCard:true, documentCardLayout:'compact', markdownFile:true,
-      attachment:{name, text, data:'data:text/markdown;charset=utf-8,' + encodeURIComponent(text)}
-    }
-  } as const
-}
-
-export function addMarkdownFile(editor: Editor, point: Point) {
-  const id = createShapeId()
-  editor.api.setActiveTool({type:'selection'})
-  editor.createShape({
-    ...markdownFileCard('未命名文档.md', '# 未命名文档'),
-    id, x:point.x-150, y:point.y-50,
-  })
-  editor.select(id)
-  return id
-}
-
 export function addMap(
   editor: Editor,
   point: Point,
@@ -160,14 +140,14 @@ export function sampleBoard(editor: Editor) {
     addNote(
       editor,
       { x: p.x - 155, y: p.y - 120 },
-      '拖动时，\n手感来自哪里？',
+      '# 拖动时，手感来自哪里？\n\n> 观察便签被拿起、移动和放下时的反馈。',
       'yellow',
       false,
     )
     addNote(
       editor,
       { x: p.x - 150, y: p.y + 105 },
-      '松开时的反馈，\n也值得单独打磨。',
+      '# 松开时的反馈\n\n> 让人一眼看清便签最终落在哪里。',
       'green',
       false,
     )
@@ -199,49 +179,87 @@ export const fileText = (file: File) =>
     r.onerror = () => reject(Error('文件读取失败'))
     r.readAsDataURL(file)
   })
+const mediaTypes: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
+  gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', ogv: 'video/ogg',
+}
+function fittedMedia(width: number, height: number) {
+  const scale = Math.min(1, 440 / width, 320 / height)
+  return { w: width * scale, h: height * scale }
+}
+async function videoSize(file: File): Promise<{w: number; h: number}> {
+  const url = URL.createObjectURL(file)
+  const probe = document.createElement('video')
+  try {
+    return await new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timer)
+        resolve(probe.videoWidth && probe.videoHeight
+          ? fittedMedia(probe.videoWidth, probe.videoHeight) : { w: 384, h: 216 })
+      }
+      const timer = setTimeout(done, 2500)
+      probe.onloadedmetadata = probe.onerror = done
+      probe.preload = 'metadata'
+      probe.src = url
+    })
+  } finally {
+    probe.onloadedmetadata = probe.onerror = null
+    probe.removeAttribute('src')
+    probe.load()
+    URL.revokeObjectURL(url)
+  }
+}
 export async function attachFile(editor: Editor, file: File, point: Point) {
   if (file.size > 32 * 1024 * 1024) throw Error('单个附件最大 32 MB')
-  const id = createShapeId(),
-    data = await fileText(file)
-  if (
-    ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)
-  ) {
+  const id = createShapeId()
+  const inferred = mediaTypes[file.name.split('.').at(-1)?.toLowerCase() || '']
+  const mime = (!file.type || file.type === 'application/octet-stream') && inferred ? inferred : file.type
+  const typedFile = mime === file.type ? file : new File([file], file.name, { type: mime })
+  const data = await fileText(typedFile)
+  if (mime.startsWith('image/')) {
     const image = new Image()
     image.src = data
-    await image.decode()
+    try { await image.decode() } catch { throw Error('无法解码这张图片，请换用 PNG、JPEG 或 WebP') }
     const asset =
       createShapeId() as import('@excalidraw/excalidraw/element/types').FileId
     editor.api.addFiles([
       {
         id: asset,
-        mimeType: file.type as 'image/png',
+        mimeType: mime as 'image/png',
         dataURL: data as import('@excalidraw/excalidraw/types').DataURL,
         created: Date.now(),
       },
     ])
-    const w = Math.min(440, image.naturalWidth)
+    const { w, h } = fittedMedia(image.naturalWidth, image.naturalHeight)
+    const { x, y, parentId } = centeredPlacement(editor, point, w, h)
     editor.createShape({
       id,
       type: 'image',
       meta: { workspaceName: file.name, sourceName: file.name },
-      x: point.x - w / 2,
-      y: point.y - 60,
+      x, y, parentId,
       props: {
         assetId: asset,
         w,
-        h: (w * image.naturalHeight) / image.naturalWidth,
+        h,
       },
+    })
+  } else if (mime.startsWith('video/')) {
+    const { w, h } = await videoSize(typedFile)
+    const { x, y, parentId } = centeredPlacement(editor, point, w, h + 32)
+    editor.createShape({
+      id, type: 'video', x, y, parentId,
+      props: { w, h: h + 32 },
+      meta: { documentCard: true, rightooSourceTitle: file.name, attachment: { name: file.name, data } },
     })
   } else {
     const text =
       /\.(md|txt|csv|log)$/i.test(file.name) || file.type.startsWith('text/')
         ? await file.text()
         : undefined
+    const { x, y, parentId } = centeredPlacement(editor, point, 190, 84)
     editor.createShape({
-      id,
-      type: 'embed',
-      x: point.x - 95,
-      y: point.y - 42,
+      id, type: 'embed', x, y, parentId,
       props: { w: 190, h: 84 },
       meta: {
         documentCard: true,
@@ -260,8 +278,8 @@ export function placeDrawing(
 ) {
   if (editor.getInstanceState().isReadonly) return
   const id = createShapeId()
-  const w = kind === 'frame' ? 320 : kind === 'arrow' ? 100 : 160
-  const h =
+  const width = kind === 'frame' ? 320 : kind === 'arrow' ? 100 : 160
+  const height =
     kind === 'frame'
       ? 200
       : kind === 'rectangle'
@@ -270,14 +288,15 @@ export function placeDrawing(
           ? 36
           : 28
   const type = kind === 'rectangle' ? 'geo' : kind
+  const { x, y, parentId, w, h } = centeredPlacement(editor, at, width, height, kind === 'frame')
   const props =
     kind === 'arrow'
       ? { start: { x: 0, y: h }, end: { x: w, y: 0 }, dash: 'solid' }
       : kind === 'text'
         ? { w, size: 's', font: 'sans', richText: toRichText('文字') }
-        : { w, h, dash: 'solid' }
+        : kind === 'frame' ? { w, h, name: '区域' } : { w, h, dash: 'solid' }
   editor.api.setActiveTool({ type: 'selection' })
-  editor.createShape({ id, type, x: at.x - w / 2, y: at.y - h / 2, props })
+  editor.createShape({ id, type, x, y, parentId, props })
   editor.select(id)
   if (kind === 'text') editor.setEditingShape(id)
 }

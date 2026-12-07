@@ -1,0 +1,24 @@
+# 身披连帽大衣手提灯笼的小猴子
+
+[返回总目录](../index.md) · [按用途找图](../categories/character-01.md)
+
+案例 ID：`aiboost-gpt-image-2-6-monkey-lantern-looping-gif`。来源标注：GPT Image 2.6。
+
+来源标签与提示词关键词：animated-gif、looping-motion、animal-character、winter、lantern。
+
+## 样图
+
+![来源样图 1](https://raw.githubusercontent.com/ai-boost/awesome-image-video-prompts/345f6dceab82b25fd3bf02118173cc777d1d459f/previews/gpt-image-2-6-monkey-lantern-looping-gif.gif)
+
+## 原始提示词
+
+```text
+A little monkey in an olive-green hooded coat stands in a snowy pine forest at dusk. A wooden cabin glows in the background. The monkey holds a glowing amber paper lantern at chest height, slowly lifts it, looks up and blinks, then lowers it back to its starting pose. Keep the lantern in its hands and the camera still. Make the motion loop smoothly.
+```
+
+## 来源与署名
+
+- [ai-boost/awesome-image-video-prompts](https://github.com/ai-boost/awesome-image-video-prompts/blob/345f6dceab82b25fd3bf02118173cc777d1d459f/pages/zh/image-character.md)；GPL-3.0（[许可文本](../../../LICENSE.gallery.ai-boost.txt)）。
+  - [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting#generate-a-looping-gif)。
+
+这里保留来源的模型名称、品牌、文字和参数；用于新任务时按实际素材、事实与当前工具改写。

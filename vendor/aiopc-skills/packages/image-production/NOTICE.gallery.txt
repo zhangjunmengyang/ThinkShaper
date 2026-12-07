@@ -1,0 +1,17 @@
+案例库来源与整理说明
+
+七个用户指定的 GitHub 仓库按原许可保存提示词与署名。改动包括 Markdown 重新编排、按用途和风格建立索引、合并重复文本、把相对图链解析并锁定到仓库修订。图片版权和第三方权利遵循原作者说明；来源仓库许可未被改写为本仓库统一许可。ai-boost 来源数据保留 GPL-3.0，YouMind 保留 CC BY 4.0。制作方法由 OPC Gemini 基于具体案例编写，宿主校正。完整提示词不是生成效果保证。
+
+Evolink-AI/awesome-gpt-image-2-API-Prompts — https://github.com/Evolink-AI/awesome-gpt-image-2-API-Prompts — LICENSE.gallery.Evolink-AI.txt
+
+PicoTrex/Awesome-Nano-Banana-images — https://github.com/PicoTrex/Awesome-Nano-Banana-images — LICENSE.gallery.PicoTrex.txt
+
+YouMind-OpenLab/awesome-nano-banana-pro-prompts — https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts — LICENSE.gallery.YouMind-OpenLab.txt
+
+ZeroLu/awesome-gpt-image — https://github.com/ZeroLu/awesome-gpt-image — LICENSE.gallery.ZeroLu.txt
+
+ai-boost/awesome-image-video-prompts — https://github.com/ai-boost/awesome-image-video-prompts — LICENSE.gallery.ai-boost.txt
+
+freestylefly/awesome-gpt-image-2 — https://github.com/freestylefly/awesome-gpt-image-2 — LICENSE.gallery.freestylefly.txt
+
+wuyoscar/GPT-Image2-Skill — https://github.com/wuyoscar/GPT-Image2-Skill — LICENSE.gallery.wuyoscar.txt

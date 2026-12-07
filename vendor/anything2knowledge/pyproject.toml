@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anything2knowledge"
+version = "0.1.0"
+description = "Compile lectures into evidence-linked timeline atoms and illustrated tutorials"
+requires-python = ">=3.10"
+dependencies = ["Pillow>=10"]
+
+[project.optional-dependencies]
+baseline = ["analysis-video==0.1.1"]
+
+[project.scripts]
+a2k = "anything2knowledge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

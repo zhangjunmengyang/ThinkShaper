@@ -1,3 +1,4 @@
+import { noteCoverLabels } from './note-cover-labels.mjs'
 import { paintPaperShadows, isPaperNote } from './canvas-paper-material.mjs'
 
 export function isCanvasCard(element) {
@@ -134,7 +135,7 @@ export function overHandle(host, event) {
   const tolerance = 2/handles.z
   return Object.values(handles.rects).some(r => r && x >= r[0]-tolerance && x <= r[0]+r[2]+tolerance && y >= r[1]-tolerance && y <= r[1]+r[3]+tolerance)
 }
-globalThis.__thinkshaperRender = { begin, paper, foreground, handles }
+globalThis.__thinkshaperRender = { begin, paper, foreground, handles, noteCoverLabels }
 
 // The native interaction canvas receives gestures over ink covering a DOM card.
 export function routeOccludedPointer(host, event) {

@@ -65,3 +65,86 @@ test('窄面板可搜索和切换模型，流式和历史消息使用相同 Mark
   await expect(page.getByRole('link', { name: '外部链接' })).toHaveAttribute('href', 'https://example.org')
   await expect(picker).toHaveAccessibleName('选择对话模型，当前为' + models[1].name)
 })
+
+test('旧会话、新会话和后台回复各自保留上下文，切换和刷新恢复草稿', async ({ page }) => {
+  await page.route('**/api/pi/models', (route) => route.fulfill({
+    json: { models: [{ id: 'test', name: '测试模型' }], defaultModel: 'test' },
+  }))
+  type Prompt = { text: string; conversationId: string; history: { role: string; text: string }[] }
+  const prompts: Prompt[] = []
+  let finishOld!: () => void
+  await page.routeWebSocket('**/api/pi/chat', (ws) => {
+    ws.onMessage((raw) => {
+      const prompt: Prompt = JSON.parse(String(raw))
+      prompts.push(prompt)
+      ws.send(JSON.stringify({ type: 'started', model: '测试模型' }))
+      const finish = () => ws.send(JSON.stringify({ type: 'done', text: '答复：' + prompt.text }))
+      if (prompt.text === '延续旧话题') finishOld = finish
+      else finish()
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const pageId = 'page:page'
+  const snapshot = { excalidraw: { version: 1, pageId, pages: [{ id: pageId, name: '画布' }],
+    scenes: { [pageId]: { elements: [], groups: [] } }, files: {} } }
+  const legacy = [{ role: 'user', text: '旧版调研' }, { role: 'assistant', text: '已有结论' }]
+  const importBoard = (name: string, messages: typeof legacy) => page.locator('input[accept=".thinkshaper,.json"]').setInputFiles({
+    name: name + '.thinkshaper', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ snapshot, messages })),
+  })
+  const chat = page.getByRole('complementary', { name: '画布对话' })
+  const input = chat.getByRole('textbox', { name: '画布对话输入' })
+  const history = chat.getByRole('dialog', { name: '历史会话' })
+  const send = async (text: string) => {
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  async function select(title: string) {
+    await chat.getByRole('button', { name: '历史会话' }).click()
+    await history.getByRole('button', { name: new RegExp(title) }).click()
+    await expect(input).toBeFocused()
+  }
+
+  await importBoard('旧版画布', legacy)
+  await expect(chat.locator('.message.assistant')).toContainText('已有结论')
+  await send('延续旧话题')
+  await expect.poll(() => prompts.length).toBe(1)
+  expect(prompts[0].history).toEqual(legacy)
+  await input.fill('旧会话草稿')
+  await chat.getByRole('button', { name: '新建会话' }).click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+  await expect(chat.locator('.message')).toHaveCount(0)
+  await send('新话题')
+  await expect(chat.locator('.message.assistant')).toContainText('答复：新话题')
+  expect(prompts[1].history).toEqual([])
+  expect(prompts[1].conversationId).not.toBe(prompts[0].conversationId)
+  finishOld()
+  await input.fill('新会话草稿')
+  await select('旧版调研')
+  await expect(chat.locator('.message.assistant').last()).toContainText('答复：延续旧话题')
+  await expect(input).toHaveValue('旧会话草稿')
+  await page.reload()
+  await expect(input).toHaveValue('旧会话草稿')
+  await expect(chat.locator('.messages')).not.toContainText('新话题')
+  await send('接上次继续')
+  await expect(chat.locator('.message.assistant').last()).toContainText('答复：接上次继续')
+  expect(prompts[2].conversationId).toBe(prompts[0].conversationId)
+  expect(prompts[2].history.map((m) => m.text)).toEqual(['旧版调研', '已有结论', '延续旧话题', '答复：延续旧话题'])
+  await select('新话题')
+  await expect(input).toHaveValue('新会话草稿')
+  await expect(chat.locator('.message')).toHaveCount(2)
+  await chat.getByRole('button', { name: '新建会话' }).click()
+  await page.reload()
+  await expect(chat.locator('.message')).toHaveCount(0)
+  await chat.getByRole('button', { name: '历史会话' }).click()
+  await expect(history.getByRole('button')).toHaveCount(3)
+  await expect(history.locator('[aria-current=true]')).toContainText('新会话')
+  await page.keyboard.press('Escape')
+  await expect(history).toHaveCount(0)
+  await importBoard('另一张画布', [])
+  await expect(page.getByRole('button', { name: /另一张画布/ }).first()).toBeVisible()
+  await chat.getByRole('button', { name: '历史会话' }).click()
+  await expect(history.getByRole('button')).toHaveCount(0)
+  await expect(history.getByText(/发出第一条消息后/)).toBeVisible()
+})

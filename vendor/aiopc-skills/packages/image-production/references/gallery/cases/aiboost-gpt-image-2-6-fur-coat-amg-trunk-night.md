@@ -1,0 +1,44 @@
+# 穿米白毛绒外套的女子倚在打开后备箱的黑色奔驰AMG旁
+
+[返回总目录](../index.md) · [按用途找图](../categories/portrait-01.md)
+
+案例 ID：`aiboost-gpt-image-2-6-fur-coat-amg-trunk-night`。来源标注：GPT Image 2.6。
+
+来源标签与提示词关键词：portrait、street-style、night、fashion、摄影、胶片复古、角色一致性。
+
+## 样图
+
+![来源样图 1](https://raw.githubusercontent.com/ai-boost/awesome-image-video-prompts/345f6dceab82b25fd3bf02118173cc777d1d459f/previews/gpt-image-2-6-fur-coat-amg-trunk-night.jpg)
+
+## 原始提示词
+
+```text
+Create a highly photorealistic vertical 3:4 nighttime fashion photograph, using the uploaded reference image as the exact identity reference for the girl. Preserve her original facial features, face shape, eyes, nose, lips, skin tone, and body proportions without any alterations. She must look exactly like the woman in the reference image.
+
+Scene & Composition:
+
+A stylish European city street at night, with the girl casually posing beside a luxurious black Mercedes-Benz AMG with its trunk open. Capture her in a spontaneous, candid moment rather than a deliberate fashion pose. Her body is angled slightly away from the camera, with one knee gently bent and her weight resting naturally on the opposite leg. One hand rests on the open trunk while the other lightly adjusts her sunglasses.
+
+Outfit & Appearance:
+
+She wears a plush ivory cropped fur coat over a fitted white corset-style top, paired with relaxed dark indigo low-rise jeans. Her hair is exceptionally long, thick, and voluminous, swept dramatically over one shoulder with soft natural movement. A few loose strands frame her face.
+
+Her head is tilted slightly downward, eyes looking away from the camera, with a subtle, relaxed expression and naturally parted lips. Her skin has a warm sun-kissed tone, realistic pores, and a healthy natural sheen. Neat short square French-tip nails complete the look.
+
+Photography & Atmosphere:
+
+The image should resemble an authentic luxury street-style photograph taken spontaneously on an iPhone with direct flash. Bright flash illumination on the girl contrasts with the warm golden glow of European streetlights. In the background, softly illuminated buildings, passing vehicles, and subtle reflections create an atmospheric nighttime city setting.
+
+Add delicate film grain, realistic flash shadows, natural color variations, and slight movement in her hair and distant traffic. Maintain sharp facial details and realistic fabric textures.
+
+Visual Direction: Pinterest-inspired luxury street fashion, understated Y2K aesthetic, candid celebrity street-style photography, natural body language, authentic RAW iPhone photography.
+
+Negative Prompt: Different face, altered identity, changed facial proportions, artificial beauty filter, plastic skin, excessive retouching, CGI appearance, unrealistic body proportions, distorted hands, extra fingers, stiff posing, excessive background blur, oversaturated lighting, cartoon appearance, low resolution.
+```
+
+## 来源与署名
+
+- [ai-boost/awesome-image-video-prompts](https://github.com/ai-boost/awesome-image-video-prompts/blob/345f6dceab82b25fd3bf02118173cc777d1d459f/pages/zh/image-portrait-2.md)；GPL-3.0（[许可文本](../../../LICENSE.gallery.ai-boost.txt)）。
+  - [@mehvishs25 on X](https://x.com/mehvishs25/status/2122701314350277015)。
+
+这里保留来源的模型名称、品牌、文字和参数；用于新任务时按实际素材、事实与当前工具改写。

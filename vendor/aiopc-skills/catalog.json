@@ -1,0 +1,89 @@
+{
+  "revision": "94b754490bd0283f942e2445082bc5abb8f9bf41166f75ef6ad507cda045afcb",
+  "skills": [
+    {
+      "name": "opportunity-validation",
+      "title": "产品策划",
+      "description": "创始人的产品与商业判断：市场机会、竞品、用户需求、价值主张、产品方向、需求范围、定价假设和增长指标。",
+      "files": 207
+    },
+    {
+      "name": "marketing",
+      "title": "市场营销",
+      "description": "营销受众、品牌传播、活动发布、渠道获客、转化与效果优化；账号与内容持续经营保留在内容运营。",
+      "files": 47
+    },
+    {
+      "name": "design",
+      "title": "视觉设计",
+      "description": "视觉、交互、品牌识别、动效、设计系统与设计评审。",
+      "files": 45
+    },
+    {
+      "name": "software-engineering",
+      "title": "软件工程",
+      "description": "前后端、移动端与桌面客户端的编码、架构、代码审查、测试、安全和部署运维。",
+      "files": 19
+    },
+    {
+      "name": "writing-editing",
+      "title": "写作编辑",
+      "description": "写标题、文章、推广文案、工作文档和界面文字，组织文字、调整语气、修改表达并核对事实",
+      "files": 38
+    },
+    {
+      "name": "content-operations",
+      "title": "内容运营",
+      "description": "账号定位、平台选择、栏目选题、排期、发布互动与效果复盘。",
+      "files": 38
+    },
+    {
+      "name": "image-production",
+      "title": "图片制作",
+      "description": "图片构思、制作、编辑与输出检查",
+      "files": 3132
+    },
+    {
+      "name": "video-production",
+      "title": "视频制作",
+      "description": "脚本、分镜、制作、剪辑与成片检查",
+      "files": 1344
+    },
+    {
+      "name": "audio-production",
+      "title": "音频制作",
+      "description": "作曲编曲、MIDI与合成、音乐生成、拟音与交互音效、录音修复、转写配音、分轨转谱、混音母带与交付",
+      "files": 21
+    },
+    {
+      "name": "sales-proposals",
+      "title": "销售商务",
+      "description": "判断客户需求与采购条件，准备方案和演示，处理异议与谈判，推进商机、维护CRM事实并校准销售预测；报价核算与付款成本配合财务经营。",
+      "files": 12
+    },
+    {
+      "name": "customer-delivery-support",
+      "title": "客户支持",
+      "description": "实施、验收、交接、使用支持、问题处理、留存与续约。",
+      "files": 14
+    },
+    {
+      "name": "finance-cashflow",
+      "title": "财务经营",
+      "description": "设计商业模式与付费定价，核算报价、成本和单位经济，判断现金健康，编制预算预测，比较融资与经营资产投入、持有、退出及交接。",
+      "files": 15
+    },
+    {
+      "name": "project-management",
+      "title": "管理协作",
+      "description": "团队责任与决策、沟通协调、Scrum 教练、反馈、交接和持续改进；项目管理作为其中一项能力，维护范围、计划、风险、文档事实并生成项目简报。",
+      "files": 52
+    },
+    {
+      "name": "business-operations",
+      "title": "业务运营",
+      "description": "订单、供应商、例行工作与异常处理",
+      "files": 8
+    }
+  ]
+}

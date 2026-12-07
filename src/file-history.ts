@@ -23,7 +23,8 @@ export type FileVersion = {
   id: string
   path: string
   time: number
-  action: '新增' | '修改' | '移动' | '删除' | '冲突稿'
+  action: '新增' | '修改' | '移动' | '删除' | '恢复' | '冲突稿'
+  restoredFrom?: number
   actor: string
   value?: StoredFile
 }
@@ -203,6 +204,7 @@ export function mergeBoards(
         : draft.description,
     title: base.title === draft.title ? disk.title : draft.title,
     messages,
+    conversationStarts: { ...disk.conversationStarts, ...draft.conversationStarts },
     conflicts: [...conflicts.values()],
     snapshot: {
       ...disk.snapshot,

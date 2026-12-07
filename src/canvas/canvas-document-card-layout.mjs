@@ -11,6 +11,8 @@ export function compactDocumentCards(elements) {
       element.isDeleted ||
       element.type !== 'embeddable' ||
       !shape?.meta.documentCard ||
+      shape.type === 'video' ||
+      shape.meta.attachment?.data?.startsWith('data:video/') ||
       shape.meta.documentCardLayout === 'compact'
     ) {
       return element

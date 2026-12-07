@@ -1,3 +1,8 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { knowledgeService, requestBytes } from '../../server/knowledge.mjs'
+import { skillLibrary } from '../../server/skills.mjs'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { configDir, listModels, loadModels } from './model-config.mjs'
@@ -10,7 +15,7 @@ import {
   openLocalTerminal,
 } from './local-agents.mjs'
 
-const methods = ['list', 'read', 'create', 'write', 'edit', 'move', 'delete']
+const methods = ['list', 'read', 'create', 'write', 'edit', 'move', 'delete', 'extract']
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 const allowed = (request) => {
   try {
@@ -36,6 +41,8 @@ export function attachPiServer(
   httpServer,
   { dir = configDir, desktopKey } = {},
 ) {
+  const library = skillLibrary(dir)
+  const knowledge = knowledgeService(dir)
   const links = new Map()
   const sockets = new WebSocketServer({
     noServer: true,
@@ -57,6 +64,7 @@ export function attachPiServer(
     const pending = new Map()
     let session,
       boardId,
+      conversationId,
       modelId,
       turn,
       link,
@@ -79,7 +87,7 @@ export function attachPiServer(
         const timer = setTimeout(() => {
           pending.delete(id)
           reject(Error('读取画布超时'))
-        }, 30000)
+        }, method === 'extract' ? 31 * 60 * 1000 : 30000)
         pending.set(id, {
           resolve: (v) => {
             clearTimeout(timer)
@@ -176,12 +184,16 @@ export function attachPiServer(
         !m.text.trim() ||
         m.text.length > 16000 ||
         typeof m.boardId !== 'string' ||
+        (m.conversationId !== undefined &&
+          (typeof m.conversationId !== 'string' || !m.conversationId.length || m.conversationId.length > 128)) ||
+        (conversationId !== undefined && conversationId !== (m.conversationId ?? 'main')) ||
         (boardId && boardId !== m.boardId)
       ) {
         send({ type: 'error', message: '请求无效或当前会话仍在回复。' })
         return
       }
       boardId = m.boardId
+      conversationId = m.conversationId ?? 'main'
       const current = (turn = { cancelled: false })
       let unsubscribe
       try {
@@ -235,6 +247,15 @@ export function attachPiServer(
               )
           }
         }
+        let skill = ''
+        if (m.skill) {
+          const selected = (await library.list()).find(item => item.name === m.skill)
+          if (!selected) { send({type:'error', message:'所选技能已移除，请重新选择。'}); return }
+          const instructions = await library.get(selected.name)
+          skill = '\n\n本轮使用技能 '+selected.name+'：\n'+instructions.slice(0,3200)
+          if (instructions.length > 3200) skill += '\n[使用 skill_read 按 offset=3200 续读此技能]'
+
+        }
         const name = session.model?.name
         send({ type: 'started', model: name })
         unsubscribe = session.subscribe((e) => {
@@ -250,7 +271,7 @@ export function attachPiServer(
             ? '\n引用的画布文件 ref：' + m.reference.slice(0, 160)
             : ''
         if (!current.cancelled)
-          await session.prompt(m.text + reference, {
+          await session.prompt(m.text + reference + skill, {
             expandPromptTemplates: false,
           })
         const last = session.messages.at(-1)
@@ -283,6 +304,36 @@ export function attachPiServer(
   })
   return async (req, res, next) => {
     const path = req.url?.split('?')[0] || ''
+    if (path === '/api/skills' || path.startsWith('/api/knowledge/')) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      if (!allowed(req) || (req.method === 'POST' && !req.headers.origin)) {
+        res.writeHead(403).end('{}'); return
+      }
+      const params = new URL(req.url,'http://localhost').searchParams
+      try {
+        const artifact = /^\/api\/knowledge\/bundles\/([0-9a-f-]{36})\.zip$/.exec(path)
+        if (artifact && req.method === 'GET') {
+          const file = join(dir,'knowledge',artifact[1]+'.zip')
+          if (!await stat(file).then(f => f.isFile(), () => false)) { res.writeHead(404).end('{}'); return }
+          res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="knowledge.zip"'})
+          createReadStream(file).on('error',()=>res.destroy()).pipe(res); return
+        }
+        let output
+        if (path === '/api/skills' && req.method === 'GET')
+          output = params.has('name') ? {body:await library.get(params.get('name'), params.get('file') || 'SKILL.md')} : {skills:await library.list()}
+        else if (path === '/api/skills' && req.method === 'POST' && req.headers['content-type']?.startsWith('application/json'))
+          output = await library.install(JSON.parse((await requestBytes(req,1024*1024)).toString()).files)
+        else if (path === '/api/knowledge/status' && req.method === 'GET') output = await knowledge.status()
+        else if (path === '/api/knowledge/extract' && req.method === 'POST' && req.headers['content-type'] === 'application/octet-stream')
+          output = await knowledge.processFile(req,res,params)
+        else { res.writeHead(404).end('{}'); return }
+        if (!res.destroyed) res.end(JSON.stringify(output))
+      } catch (error) {
+        if (!res.destroyed) res.writeHead(400).end(JSON.stringify({error:error.message}))
+      }
+      return
+    }
     const prefix = '/api/local-agent/'
     if (path.startsWith(prefix)) {
       const workspace = allowed(req) && links.get(path.slice(prefix.length))

@@ -4,6 +4,7 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { Editor } from './canvas-engine'
 import type { Drop } from './mind-map-drop'
 import { fileCoverTitle } from './canvas-document-title'
+import { CanvasVideo } from './CanvasVideo'
 import { FileText } from 'lucide-react'
 import { isCanvasCard, scenePlanes } from './scene-planes.mjs'
 import { useTopicMarquee } from './use-topic-marquee'
@@ -95,7 +96,12 @@ export function MindMapLayer({
               transform: 'rotate(' + element.angle + 'rad)',
             }}
           >
-            {element.customData?.rightoo?.shape?.meta?.documentCard ? (
+            {element.customData?.rightoo?.shape?.type === 'video' ? (
+              <CanvasVideo id={element.id} interactive={interactive} name={fileCoverTitle(element.customData.rightoo.shape.meta)}
+                src={element.customData.rightoo.shape.meta.attachment?.data || element.customData.rightoo.shape.props.url}
+                select={() => editor.select(element.id.startsWith('shape:') ? element.id : 'shape:' + element.id)}
+                open={() => onRead(element.id)} />
+            ) : element.customData?.rightoo?.shape?.meta?.documentCard ? (
               <button
                 className="file-card"
                 data-file-card=""

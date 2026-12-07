@@ -1,4 +1,4 @@
-import { noteDocumentParts } from './canvas/note-document'
+import { noteCoverDescription, noteDocumentParts } from './canvas/note-document'
 export { noteDocumentParts } from './canvas/note-document'
 import type { TLShape } from './canvas/canvas-record-types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
@@ -17,7 +17,7 @@ export type Entry = {
   description: string
   text: string
   data?: string
-  kind: 'note' | 'map' | 'file' | 'image' | 'shape' | 'folder'
+  kind: 'note' | 'map' | 'file' | 'image' | 'video' | 'shape' | 'folder'
   parent: string
 }
 export const descriptionLimit = 160
@@ -151,6 +151,10 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
         s.meta.workspaceName ||
           '图片.' + (asset?.mimeType?.split('/')[1] || 'png'),
       )
+    } else if (s.type === 'video' || attachment?.data?.startsWith('data:video/')) {
+      kind = 'video'
+      name = String(attachment?.name || s.meta.rightooSourceTitle || '视频')
+      data = attachment?.data || String(s.props.url || '')
     } else if (s.meta.documentCard) {
       kind = 'file'
       name = String(attachment?.name || s.meta.rightooSourceTitle || '文档')
@@ -161,9 +165,11 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
       name = (labels[s.type] || s.type) + '.json'
       readText = () => JSON.stringify({ type: s.type, props: s.props }, null, 2)
     }
+    if (typeof s.meta.knowledgeText === 'string') text = s.meta.knowledgeText
     name = safe(String(s.meta.workspaceName || name)) || '文件'
     if (name === '.' || name === '..') name = '_' + name
     const describe = () => {
+      if (s.type === 'note') return cleanDescription(noteCoverDescription(s.meta))
       const custom = cleanDescription(s.meta.workspaceDescription)
       if (custom) return custom
       if (kind === 'folder') {
@@ -205,7 +211,7 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
         }
         if (kind === 'note') return '空白便签，可写入文字。'
       }
-      if (kind === 'file' || kind === 'image') {
+      if (kind === 'file' || kind === 'image' || kind === 'video') {
         const originalName =
           attachment?.name || String(s.meta.sourceName || name)
         const extension = originalName
@@ -213,7 +219,7 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
           .toUpperCase()
         return (
           (extension ? extension + ' ' : '') +
-          (kind === 'image' ? '图片原件' : '附件原件')
+          (kind === 'image' ? '图片原件' : kind === 'video' ? '视频原件' : '附件原件')
         )
       }
       return (labels[s.type] || '图形') + '的画布对象记录'
@@ -262,7 +268,7 @@ export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
   for (const id of [...byId.keys()].sort()) assign(pending.get(id)!)
   return [...pending.values()]
 }
-export function editEntry(editor: Editor, item: Entry, value: string) {
+export function editEntry(editor: Editor, item: Entry, value: string, description?: string) {
   const shape = editor.getShape(item.id)
   if (!shape) return
   if (item.kind === 'map') {
@@ -278,7 +284,7 @@ export function editEntry(editor: Editor, item: Entry, value: string) {
     editor.updateShape({
       id: item.id,
       type: shape.type,
-      ...(shape.type === 'note' ? noteDocumentParts(value) : {props: { richText: toRichText(value) }}),
+      ...(shape.type === 'note' ? noteDocumentParts(value, description, shape.meta.workspaceDescription) : {props: { richText: toRichText(value) }}),
     })
     return
   }
@@ -313,14 +319,15 @@ export function objectMarkdown(shape: TLShape, item: Entry, topic?: string): str
     : item.kind === 'file' ? item.text : ''
 }
 
-export function writeObjectMarkdown(editor: Editor, item: Entry, content: string, topic?: string) {
+export function writeObjectMarkdown(editor: Editor, item: Entry, content: string, topic?: string, bullets = false) {
   const shape = editor.getShape(item.id)
   if (!shape || shape.isLocked || editor.getInstanceState().isReadonly) throw Error('文档当前不可编辑')
-  if (objectMarkdown(shape, item, topic) === content) return
+  if (bullets && item.kind !== 'map') throw Error('只有思维导图支持大纲列表')
+  if (!bullets && objectMarkdown(shape, item, topic) === content) return
   if (item.kind === 'map') {
     const topics = shape.props.topics as Topic[]
     const id = topic ?? topics.find(t => !t.parent)!.id
-    saveMindMap(editor, item.id, replaceBranchMarkdown(topics, id, content), layoutMindMap(topics))
+    saveMindMap(editor, item.id, replaceBranchMarkdown(topics, id, content, bullets), layoutMindMap(topics))
   } else if (usesTextContent(item, shape)) editEntry(editor, item, content)
   else editor.updateShape({ id: item.id, type: shape.type, meta: { workspaceMarkdown: content } })
 }

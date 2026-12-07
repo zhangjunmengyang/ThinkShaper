@@ -30,6 +30,7 @@ export function FileTimeline({
   const [opened, setOpened] = useState<{
     row: FileMeta
     file?: StoredFile
+    version: number
   } | null>(null)
   const [busy, setBusy] = useState(false)
   const rev = session.board.revision
@@ -122,7 +123,7 @@ export function FileTimeline({
                         )
                       : row
                   const version = from && (await readFileVersion(from))
-                  setOpened({ row, file: version?.value })
+                  setOpened({ row, file: version?.value, version: from?.revision ?? row.revision })
                 } catch {
                   onNotice('无法读取版本')
                 }
@@ -132,7 +133,7 @@ export function FileTimeline({
               <span>
                 {row.path}
                 <small>
-                  {row.actor} · {row.action} ·{' '}
+                  {row.actor} · {row.restoredFrom === undefined ? row.action : '恢复自 v' + row.restoredFrom} ·{' '}
                   {new Date(row.time).toLocaleString('zh-CN')}
                 </small>
               </span>
@@ -154,10 +155,7 @@ export function FileTimeline({
                           opened.file?.entry.kind === 'folder' &&
                           !editor.getShape(row.id)
                         ) {
-                          const version =
-                            row.action === '删除'
-                              ? row.revision - 1
-                              : row.revision
+                          const version = row.action === '删除' ? row.revision - 1 : opened.version
                           await createWorkspaceTools(
                             editor,
                             session,
@@ -166,8 +164,14 @@ export function FileTimeline({
                             path: row.path,
                             from: row.id + '@' + version,
                           })
-                        } else applyFile(editor, row.id, opened.file)
-                        await session.flush()
+                        } else {
+                          await session.queueFileAction(async () => {
+                            await session.refresh()
+                            if (session.board.revision !== rev) throw Error('文件刚刚更新，请重新选择版本')
+                            applyFile(editor, row.id, opened.file)
+                            await session.flush('你', true, new Map([[row.id, opened.version]]))
+                          })
+                        }
                         onNotice('文件已恢复')
                       } catch (e) {
                         onNotice(String(e))

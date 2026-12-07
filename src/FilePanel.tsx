@@ -1,21 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Outline } from './Outline'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Folder,
   FolderOpen,
   FileText,
-  Network,
-  Image,
-  Square,
-  Search,
   X,
   ArrowUpRight,
   Copy,
   Download,
   Check,
   FilePenLine,
-  ChevronRight,
-  List,
-  LayoutGrid,
+  ArrowLeft,
+  Plus,
+  History,
+  Terminal,
 } from 'lucide-react'
 import { download, type BoardSession, type Board } from './boards'
 import { AgentFiles } from './AgentFiles'
@@ -32,25 +29,37 @@ import {
 import type { StoredFile } from './file-history'
 import { Versions } from './Versions'
 import type { Editor } from './canvas/canvas-engine'
-import { entries, type Entry } from './files'
+import { entries, projectEntries, type Entry } from './files'
 import { focusShapes } from './canvas-commands'
+const ObjectDocument = lazy(() => import('./ObjectDocument').then(m => ({default:m.ObjectDocument})))
 export function FilePanel({
   editor,
   session,
   restore,
-  initialId,
-  onRead,
+  onAdd,
   onClose,
   onNotice,
 }: {
   editor: Editor
   session: BoardSession
   restore: (b: Board) => void
-  initialId: string | null
-  onRead: (id: string) => void
+  onAdd: () => void
   onClose: () => void
   onNotice: (m: string) => void
 }) {
+  const [document, setDocument] = useState<{id:string; topic?:string} | null>(null)
+  const beforeLeave = useRef<(() => Promise<boolean>) | null>(null)
+  async function leave(action: () => void) {
+    if (beforeLeave.current && !await beforeLeave.current()) return
+    action()
+  }
+  function read(id: string, topic?: string) {
+    void leave(() => {
+      setDetails(false)
+      setSelected(topic ? id + '/' + topic : id)
+      setDocument({id,topic})
+    })
+  }
   const [history, setHistory] = useState(
     Boolean(session.board.conflicts?.length),
   )
@@ -80,12 +89,10 @@ export function FilePanel({
     return () => window.removeEventListener('pointerdown', close)
   }, [menu])
   const [version, setVersion] = useState(0),
-    [selected, setSelected] = useState(initialId),
-    [query, setQuery] = useState(''),
-    [grid, setGrid] = useState(false),
+    [selected, setSelected] = useState<string | null>(null),
+    [details, setDetails] = useState(false),
     [editing, setEditing] = useState(false),
-    [draft, setDraft] = useState(''),
-    [folder, setFolder] = useState('')
+    [draft, setDraft] = useState('')
   useEffect(
     () =>
       editor.store.listen(() => setVersion((v) => v + 1), {
@@ -98,36 +105,20 @@ export function FilePanel({
     items.find((i) => i.id === selected) ?? (editing ? base?.entry : undefined)
   const source =
     item && items.find((i) => i.id === editor.getShape(item.id)?.meta.sourceId)
-  const list = items.filter((i) =>
-    query
-      ? (i.path + ' ' + i.description)
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      : i.path.slice(0, Math.max(0, i.path.lastIndexOf('/') + 1)) === folder,
-  )
-  function choose(e: Entry) {
-    setSelected(e.id)
+  function showInfo(entry: Entry) {
+    setDocument(null)
+    setSelected(entry.id)
+    setDetails(true)
     setDescriptionEdit(null)
     setEditing(false)
     setMovePath(null)
-    if (e.kind === 'folder') {
-      setFolder(e.path + '/')
-      setQuery('')
-    }
-  }
-  const icon = {
-    note: FileText,
-    map: Network,
-    file: FileText,
-    image: Image,
-    shape: Square,
-    folder: Folder,
   }
   const kind = {
     note: '便签',
     map: '思维导图',
     file: '原件',
     image: '图片',
+    video: '视频',
     shape: '画布对象',
     folder: '文件夹',
   }
@@ -147,7 +138,7 @@ export function FilePanel({
     }
   }
   return (
-    <section className="file-panel floating" aria-label="画布文件夹">
+    <section className={'file-panel floating' + (!history && !agent && !details ? (document ? ' tree-panel with-document' : ' tree-panel') : '')} aria-label="画布文件夹">
       <header>
         <div>
           <FolderOpen size={18} />
@@ -156,31 +147,36 @@ export function FilePanel({
             onClick={() => {
               setHistory(false)
               setAgent(false)
+              setDetails(false)
             }}
           >
             画布文件夹
           </button>
           <button
             className={'file-tab ' + (history ? 'on' : '')}
-            onClick={() => {
+            onClick={() => void leave(() => {
+              setDocument(null)
               setOnly(undefined)
               setHistory(true)
               setAgent(false)
-            }}
+            })}
+            aria-label="版本历史" title="版本历史"
           >
-            版本历史
+            <History size={16}/>
           </button>
           <button
             className={'file-tab ' + (agent ? 'on' : '')}
-            onClick={() => {
+            onClick={() => void leave(() => {
+              setDocument(null)
               setHistory(false)
               setAgent(true)
-            }}
+            })}
+            aria-label="Agent 视图" title="Agent 视图"
           >
-            Agent 视图
+            <Terminal size={16}/>
           </button>
         </div>
-        <button className="icon" title="关闭文件夹" onClick={onClose}>
+        <button className="icon" title="关闭文件夹" onClick={() => void leave(onClose)}>
           <X />
         </button>
       </header>
@@ -202,65 +198,27 @@ export function FilePanel({
             />
           )}
         </div>
-      ) : (
-        <div className="files-split">
-          <aside>
-            <div className="file-search">
-              <Search size={15} />
-              <input
-                placeholder="搜索文件"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <button
-                className="icon small"
-                title="切换列表视图"
-                onClick={() => setGrid(!grid)}
-              >
-                {grid ? <List /> : <LayoutGrid />}
-              </button>
-            </div>
-            <div className="crumb">
-              <button
-                onClick={() => {
-                  setFolder('')
-                  setSelected(null)
-                }}
-              >
-                画布
-              </button>
-              {folder && (
-                <>
-                  <ChevronRight size={12} />
-                  {folder.replace(/\/$/, '')}
-                </>
-              )}
-            </div>
-            <div className={grid ? 'file-list grid' : 'file-list'}>
-              {list.map((e) => {
-                const Icon = icon[e.kind]
-                return (
-                  <button
-                    key={e.id}
-                    className={selected === e.id ? 'current' : ''}
-                    onClick={() => choose(e)}
-                    onContextMenu={(event) => {
-                      event.preventDefault()
-                      setMenu({ entry: e, x: event.clientX, y: event.clientY })
-                    }}
-                  >
-                    <Icon size={16} />
-                    <span>{e.name}</span>
-                  </button>
-                )
-              })}
-              {!list.length && <p className="minor">这里还没有文件</p>}
-            </div>
-          </aside>
+      ) : <>
+        <div className="file-tree-page" hidden={details && !!item}>
+          <Outline editor={editor} items={items} boardId={session.board.id} selected={document ? selected : null}
+            onRead={read}
+            onInfo={entry => void leave(() => showInfo(entry))} onMenu={(entry,event) => {
+              event.preventDefault()
+              setMenu({entry,x:event.clientX,y:event.clientY})
+            }} />
+          <button className="outline-add" onClick={() => void leave(onAdd)}><Plus size={15}/>新建思维导图</button>
+        </div>
+        {document && <div className="file-document-pane">
+          <Suspense fallback={null}><ObjectDocument key={JSON.stringify(document)} editor={editor} session={session}
+            target={document} docked beforeLeave={beforeLeave} onNavigate={next => read(next.id,next.topic)}
+            onReturn={() => setDocument(null)} /></Suspense>
+        </div>}
+        {details && item && <div className="files-split file-inspector">
           <article>
             {item ? (
               <>
                 <div className="file-path">
+                  <button className="icon small" title="返回文件列表" onClick={() => setDetails(false)}><ArrowLeft /></button>
                   <code title={item.path}>{item.path}</code>
                   <button
                     className="icon small"
@@ -333,7 +291,7 @@ export function FilePanel({
                       rows={2}
                       maxLength={descriptionLimit}
                       value={descriptionEdit.value}
-                      placeholder="简述用途或内容；留空时自动生成"
+                      placeholder={editor.getShape(item.id)?.type === 'note' ? '写下便签摘要' : '简述用途或内容；留空时自动生成'}
                       onChange={(e) =>
                         setDescriptionEdit({
                           ...descriptionEdit,
@@ -375,7 +333,7 @@ export function FilePanel({
                             const custom = editor.getShape(item.id)?.meta
                               .workspaceDescription
                             const initial =
-                              typeof custom === 'string' && custom
+                              item.kind !== 'note' && typeof custom === 'string' && custom
                                 ? custom
                                 : item.description
                             setDescriptionEdit({
@@ -396,7 +354,7 @@ export function FilePanel({
                 {source && (
                   <button
                     className="source-link"
-                    onClick={() => choose(source)}
+                    onClick={() => read(source.id)}
                   >
                     查看原始资料 · {source.name} <ArrowUpRight size={12} />
                   </button>
@@ -429,7 +387,7 @@ export function FilePanel({
                   </pre>
                 )}
                 <div className="file-actions">
-                  {!editing && <button onClick={() => onRead(item.id)}><FileText />文档视图</button>}
+                  {!editing && <button onClick={() => read(item.id)}><FileText />文档视图</button>}
                   {(item.kind === 'map' ||
                     usesTextContent(item, editor.getShape(item.id)!)) && (
                     <button
@@ -490,9 +448,12 @@ export function FilePanel({
                               props: { ...shape.props, ...update.props },
                             })
                           } else if (shape.type === 'note') {
-                            const parts = noteDocumentParts(draft)
+                            const parts = noteDocumentParts(draft, undefined, shape.meta.workspaceDescription)
                             Object.assign(shape.meta, parts.meta)
                             Object.assign(shape.props, parts.props)
+                            const [note] = projectEntries([shape], {})
+                            entry.text = note.text
+                            entry.description = note.description
                           } else if (entry.kind === 'note') shape.props.richText = toRichText(draft)
                           else {
                             entry.data =
@@ -563,15 +524,10 @@ export function FilePanel({
                   )}
                 </div>
               </>
-            ) : (
-              <div className="file-empty">
-                <FolderOpen />
-                <span>选择文件查看内容</span>
-              </div>
-            )}
+            ) : null}
           </article>
-        </div>
-      )}
+        </div>}
+      </>}
       {menu && (
         <div
           className="file-context board-context"
@@ -579,10 +535,11 @@ export function FilePanel({
           style={{
             position: 'fixed',
             left: Math.min(menu.x, innerWidth - 184),
-            top: Math.min(menu.y, innerHeight - 126),
+            top: Math.min(menu.y, innerHeight - 165),
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <button role="menuitem" onClick={() => void leave(() => { showInfo(menu.entry); setMenu(null) })}>文件信息</button>
           <button
             role="menuitem"
             onClick={() => {

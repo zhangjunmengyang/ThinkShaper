@@ -94,3 +94,30 @@
 .chat-markdown :where(td, th) { padding: 4px 8px; border: 1px solid var(--line); white-space: nowrap; }
 .chat-markdown th { background: #f6f5f8; }
 .chat-markdown hr { border: 0; border-top: 1px solid var(--line); }
+
+.conversation header > div:first-child { min-width: 0; }
+.conversation header .assistant-mark, .conversation header > div:last-child { flex-shrink: 0; }
+.conversation header > div:last-child { gap: 2px; margin-left: 5px; }
+.conversation header strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-history {
+  position: absolute;
+  z-index: 4;
+  top: 45px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(330px, 65%);
+  padding: 5px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #25203318, 0 1px 4px #2520330a;
+}
+.chat-history h3, .chat-history p { margin: 0; padding: 8px; font-size: 12px; color: var(--mute); }
+.chat-history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.chat-history-list button { width: 100%; display: flex; align-items: center; gap: 5px; padding: 9px 8px; border-radius: 7px; text-align: left; font-size: 12px; }
+.chat-history-list button:hover, .chat-history-list button:focus-visible { background: #f4f3f7; }
+.chat-history-list button[aria-current=true] { background: var(--tint); color: #594b6e; }
+.chat-history-list button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-list time { color: var(--mute); font-size: 10px; }

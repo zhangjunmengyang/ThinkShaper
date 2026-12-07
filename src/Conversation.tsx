@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import type { CanvasSkill } from './SkillsPanel'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Terminal,
+  History,
+  SquarePen,
+  Check,
   ArrowUp,
   ArrowUpRight,
   AtSign,
@@ -14,30 +17,34 @@ import type { CanvasAgent } from './use-canvas-agent'
 import type { BoardSession } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { entries } from './files'
-import type { LocalAgent } from './use-local-agent'
-import { LocalAgentPanel } from './LocalAgentPanel'
 import { ChatModelPicker } from './ChatModelPicker'
 import { ChatMarkdown } from './ChatMarkdown'
+import { chatDraftKey, chatHistory, conversationOf } from './chat-history'
 import './chat.css'
+const chatDate = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' })
 export function Conversation({
   session,
   editor,
   agent,
-  localAgent,
+  selectedSkill, clearSkill,
   onClose,
   onDocument,
   onNotice,
 }: {
   session: BoardSession
   editor: Editor | null
-  localAgent: LocalAgent
+  selectedSkill: CanvasSkill | null
+  clearSkill: () => void
   agent: CanvasAgent
   onClose: () => void
   onDocument: (id: string) => void
   onNotice: (message: string) => void
 }) {
-  const [showLocal, setShowLocal] = useState(false)
-  const draftKey = 'thinkshaper-draft:' + session.board.id
+  const [showHistory, setShowHistory] = useState(false)
+  const historyPanel = useRef<HTMLDivElement>(null)
+  const historyTrigger = useRef<HTMLButtonElement>(null)
+  const conversationId = session.activeConversation
+  const draftKey = chatDraftKey(session.board.id, conversationId)
   const [draft, setDraft] = useState(
       () => sessionStorage.getItem(draftKey) || '',
     ),
@@ -52,13 +59,47 @@ export function Conversation({
     if (draft) sessionStorage.setItem(draftKey, draft)
     else sessionStorage.removeItem(draftKey)
   }, [draft, draftKey])
-  const history = session.board.messages
+  const board = session.board
+  const history = useMemo(() => board.messages.filter((m) => conversationOf(m) === conversationId), [board.messages, conversationId])
+  const rows = useMemo(() => chatHistory(board), [board.messages, board.conversationStarts])
+  const title = rows.find((row) => row.id === conversationId)?.title || (rows.length ? '新会话' : '画布对话')
+  useEffect(() => {
+    if (!showHistory) return
+    const list = historyPanel.current
+    const selected = list?.querySelector<HTMLButtonElement>('button[aria-current="true"]')
+    ;(selected || list?.querySelector('button'))?.focus()
+    const outside = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (!historyPanel.current?.contains(target) && !historyTrigger.current?.contains(target)) setShowHistory(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setShowHistory(false)
+      historyTrigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [showHistory])
+  function switchChat(next?: string) {
+    setShowHistory(false)
+    if (next) session.selectConversation(next)
+    else session.newConversation()
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.conversation textarea')?.focus())
+  }
   useEffect(() => {
     const el = messages.current
     if (following.current && el) el.scrollTop = el.scrollHeight
   }, [history.length, agent.answer, agent.status])
+  useEffect(() => { if (selectedSkill) input.current?.focus() },[selectedSkill])
   function send(text = draft) {
-    if (!agent.send(text.trim(), mention)) return
+    if (!agent.send(text.trim(), mention, selectedSkill?.name)) return
+    clearSkill()
     following.current = true
     if (text === draft) setDraft('')
     setRefId('')
@@ -72,29 +113,35 @@ export function Conversation({
             <i />
             <i />
           </span>
-          <strong>画布对话</strong>
+          <strong title={title}>{title}</strong>
         </div>
         <div>
-          {window.thinkshaperDesktopKey && (
-            <button
-              className="icon"
-              aria-pressed={showLocal}
-              title="在本机 Agent 中继续"
-              onClick={() => {
-                setShowLocal(!showLocal)
-                if (!showLocal) void localAgent.refresh()
-              }}
-            >
-              <Terminal />
-            </button>
-          )}
+          <button ref={historyTrigger} className={'icon' + (showHistory ? ' active' : '')}
+            title="历史会话" aria-expanded={showHistory} aria-haspopup="dialog"
+            onClick={() => { setShowHistory(!showHistory) }}>
+            <History />
+          </button>
+          <button className="icon" title="新建会话" onClick={() => switchChat()}><SquarePen /></button>
           <button className="icon" title="收起对话" onClick={onClose}>
             <Minus />
           </button>
         </div>
       </header>
-      {showLocal && (
-        <LocalAgentPanel agent={localAgent} close={() => setShowLocal(false)} />
+      {showHistory && (
+        <div className="chat-history" ref={historyPanel} role="dialog" aria-label="历史会话">
+          <h3>历史会话</h3>
+          {rows.length ? (
+            <div className="chat-history-list">
+              {rows.map((row) => (
+                <button key={row.id} aria-current={row.id === conversationId} onClick={() => switchChat(row.id)}>
+                  <span>{row.title || '新会话'}</span>
+                  {row.updated > 0 && <time dateTime={new Date(row.updated).toISOString()}>{chatDate.format(row.updated)}</time>}
+                  {row.id === conversationId && <Check size={13} aria-label="当前会话" />}
+                </button>
+              ))}
+            </div>
+          ) : <p>发出第一条消息后，可以在这里找回会话。</p>}
+        </div>
       )}
       <div className="messages" ref={messages}
         onScroll={(e) => {
@@ -161,6 +208,7 @@ export function Conversation({
         )}
       </div>
       <div className="composer">
+        {selectedSkill && <button className="ref-chip" title="取消本次技能" onClick={clearSkill}>{selectedSkill.title} ×</button>}
         {mention && (
           <button className="ref-chip" onClick={() => setRefId('')}>
             @ {mention.name} ×

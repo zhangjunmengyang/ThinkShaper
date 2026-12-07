@@ -1,3 +1,4 @@
+import { noteCoverLabels } from './note-cover-labels.mjs'
 import { mindMapExportFile } from './canvas-mind-map-export'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 
@@ -8,7 +9,18 @@ export function exportCanvasElements(elements, container, palette, files) {
     [...container.querySelectorAll('[data-file-card]')].map((node) => [node.dataset.shapeId, node])
   )
   const measure = document.createElement('canvas').getContext('2d')
+  const bound = new Map(elements.filter(e => e.containerId).map(e => [e.containerId, e]))
+  const covers = new Map()
+  for (const element of elements) {
+    const labels = noteCoverLabels(element, bound.get(element.id))
+    if (labels) covers.set(element.id, labels)
+  }
   return elements.flatMap((element) => {
+    if (covers.has(element.containerId)) return []
+    if (covers.has(element.id)) return [
+      { ...element, customData: { thinkshaperPaper: true }, boundElements: element.boundElements?.filter(b => b.type !== 'text') },
+      ...covers.get(element.id),
+    ]
     const shape = element.customData?.rightoo?.shape
     if (shape?.type === 'mindmap') {
       const fileId = `mindmap-${element.id}`

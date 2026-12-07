@@ -1,0 +1,35 @@
+图片制作补充方法 · 来源与改写说明
+
+2026-11-23。中文重写、结构重组与虚构案例由 OPC Gemini 编写，宿主复查。
+保留原作者归属；适用条件、参数示例和错误断言经过编辑，非原作者背书。
+
+Visual Skills — Copyright (c) 2026 Serge Shima
+作者：https://sergeshima.com · https://aimasters.me · https://t.me/aimastersme
+来源：https://github.com/smixs/visual-skills
+许可：CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+许可全文见 LICENSE.visual-skills.txt；上游第三方致谢保留如下。
+Visual Skills — AI film director skills for Claude agents
+Copyright (c) 2026 Serge Shima
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Any use, copy, or derivative of these skills must credit the author:
+
+  Serge Shima — https://t.me/aimastersme · https://sergeshima.com · https://aimasters.me
+  Source: https://github.com/smixs/visual-skills
+
+Full license text: LICENSE file or https://creativecommons.org/licenses/by/4.0/
+
+Third-party acknowledgement
+---------------------------
+Several methods were adapted — rewritten, not copied — after studying
+https://github.com/agentara/skills (MIT License, Copyright (c) 2026 agentara):
+de-slop discipline (image/references/de-slop.md), story-arc selection
+(video/references/patterns-and-genres.md §4), storyboard grid sizing from scene
+duration (image/references/multi-panel.md), the Style DNA + Reject Checklist
+method (image/references/patterns/poster-illustration.md), and named deck styles
+(image/references/slides.md).
+
+其他来源的许可全文：
+- maciejdzierzek/nano-banana-prompt-generator — MIT；https://github.com/maciejdzierzek/nano-banana-prompt-generator；LICENSE.nano-banana-prompt-generator.txt
+- minilozio/nano-banana-prompting-skill — MIT；https://github.com/minilozio/nano-banana-prompting-skill；LICENSE.nano-banana-prompting-skill.txt
+- zeveck/nanogen — MIT；https://github.com/zeveck/nanogen；LICENSE.nanogen.txt

@@ -1,13 +1,11 @@
 import { convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw'
-import { shapeTransform, textFromRichText } from './canvas-geometry.mjs'
+import { nativeId, shapeTransform, textFromRichText } from './canvas-geometry.mjs'
 import { elementGeometry, nativePosition } from './excalidraw-element-geometry.mjs'
 import { legacyPolygon } from './canvas-legacy-polygons.mjs'
 import { layoutFixedCanvasText } from './canvas-fixed-text-layout.mjs'
 export { shapeSize } from './excalidraw-element-geometry.mjs'
 
-export function nativeId(id) {
-  return id.startsWith('shape:') ? id : `shape:${id}`
-}
+export { nativeId }
 export function ownerId(element) {
   return element.customData?.rightooLabel || nativeId(element.containerId || element.id)
 }
@@ -53,9 +51,13 @@ export function shapeElements(shape, records, palette, previous = []) {
     ancestors.push(parent)
     parent = records.get(parent.parentId)
   }
+  const frame = ancestors.find(s => s.type === 'frame' && !s.meta.aiSketch)
+  // Hand-drawn frames can have bare Excalidraw IDs; the document tree uses
+  // shape-prefixed IDs. Native drag and hit testing need the actual frame ID.
+  const frameId = frame && (previous.find(e => e.type === 'frame' && nativeId(e.id) === frame.id)?.id ?? frame.id)
   const ink = palette[`ink-${String(p.color || 'black').replace('light-', '')}`] || palette.ink
   const saved = old?.customData?.rightoo?.shape?.props
-  const keepStyle = saved && ['color', 'fill', 'dash', 'size'].every((key) => saved[key] === p[key])
+  const keepStyle = saved && old.type === type && ['color', 'fill', 'dash', 'size'].every((key) => saved[key] === p[key])
   const base = {
     id: old?.id || shape.id,
     type,
@@ -79,7 +81,7 @@ export function shapeElements(shape, records, palette, previous = []) {
     roughness: p.dash === 'draw' ? 1 : 0,
     opacity: shape.opacity * 100,
     groupIds: ancestors.filter((s) => s.type === 'group').map((s) => s.id),
-    frameId: ancestors.find((s) => s.type === 'frame' && !s.meta.aiSketch)?.id || null,
+    frameId: frameId || null,
     roundness: type === 'rectangle' ? { type: 3, value: 8 } : null,
     seed: old?.seed || hash(shape.id),
     version: (old?.version || 0) + 1,

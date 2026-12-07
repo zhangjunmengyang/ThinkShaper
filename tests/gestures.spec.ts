@@ -386,6 +386,12 @@ test('双指捏合以指间位置为中心，跟随移动并保留最终比例',
   await root.waitFor()
   await page.getByTitle('恢复 100%').click()
   await expect(page.locator('.zoom-value')).toHaveText('100%')
+  // Measure the gesture against the settled topic, after its entrance transition.
+  await root.evaluate(async face => {
+    await new Promise(requestAnimationFrame)
+    const topic = face.closest('.mind-map-topic')!
+    await Promise.allSettled(topic.getAnimations().map(animation => animation.finished))
+  })
   const b = (await root.boundingBox())!
   const x = b.x + b.width / 2,
     y = b.y + b.height / 2

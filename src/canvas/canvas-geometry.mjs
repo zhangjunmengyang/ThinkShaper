@@ -1,4 +1,7 @@
 import { createNonSecureContextUuid } from './uuid'
+export function nativeId(id) {
+  return id.startsWith('shape:') ? id : `shape:${id}`
+}
 export class Box {
   constructor(x = 0, y = 0, w = 0, h = 0) {
     Object.assign(this, { x, y, w, h })

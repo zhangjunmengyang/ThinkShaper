@@ -1,6 +1,7 @@
 import { createShapeId } from './canvas-geometry.mjs'
 import type { Editor } from './canvas-engine'
 import type { TLShape } from './canvas-record-types'
+import { centeredPlacement } from './region-placement'
 
 export type Topic = {
   id: string
@@ -222,13 +223,13 @@ export function createMindMap(editor: Editor, title: string, point?: { x: number
     editor.setCamera({ x: viewport.w / 2 - center.x, y: viewport.h / 2 - center.y, z: 1 })
   }
   freshMindMaps.set(editor, id)
+  const { x, y, parentId } = centeredPlacement(editor, center, w, h)
   editor.api.setActiveTool({ type: 'selection' })
   editor.select()
   editor.createShape({
     id,
     type: 'mindmap',
-    x: center.x - w / 2,
-    y: center.y - h / 2,
+    x, y, parentId,
     props: { topics, w, h }
   })
 }

@@ -17,6 +17,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     var window: NSWindow!
     var web: WKWebView!
     var quitting = false
+    private var choosingFiles = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let sessionKey = UUID().uuidString
@@ -118,10 +119,19 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.url : nil) }
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.canChooseDirectories = parameters.allowsDirectories
-        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+        guard !choosingFiles, !quitting else { completionHandler(nil); return }
+        choosingFiles = true
+        // Leave WebKit's pointer-up callback before AppKit starts its modal loop.
+        // Keep ownership of the WebKit reply through both OK and Cancel.
+        DispatchQueue.main.async {
+            defer { self.choosingFiles = false }
+            guard !self.quitting, self.window.isVisible else { completionHandler(nil); return }
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+            panel.canChooseDirectories = parameters.allowsDirectories
+            let result = panel.runModal()
+            completionHandler(result == .OK ? panel.urls : nil)
+        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {

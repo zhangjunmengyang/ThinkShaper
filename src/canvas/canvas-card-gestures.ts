@@ -57,6 +57,7 @@ export function attachCanvasCardGestures(
         const world = event.target.closest<HTMLElement>('.map-world')
         if (world?.dataset.elementId)
           editor.pickUp(world.dataset.elementId, false)
+        if (event.target.closest('[data-media-control]')) return
         const file = event.target.closest<HTMLElement>('[data-file-card]')
         const object = file?.closest<HTMLElement>('.map-object')
         if (file && object && world?.dataset.elementId) {

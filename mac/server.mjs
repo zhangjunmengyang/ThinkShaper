@@ -17,9 +17,11 @@ const mime = {
   '.wasm': 'application/wasm',
   '.ico': 'image/x-icon',
 }
-const port = Number(process.env.THINKSHAPER_DESKTOP_PORT || 4786)
+const portArg = process.argv.indexOf('--port')
+const desktop = Boolean(process.env.THINKSHAPER_DESKTOP_SESSION)
+const port = Number(process.env.THINKSHAPER_DESKTOP_PORT ?? (portArg >= 0 ? process.argv[portArg+1] : process.env.PORT || 4776))
 const server = createServer((req, res) => {
-  if (req.headers.host !== '127.0.0.1:' + server.address().port) {
+  if (!['127.0.0.1','localhost'].some(host => req.headers.host === host+':'+server.address().port)) {
     res.writeHead(403).end()
     return
   }
@@ -67,5 +69,7 @@ server.listen(port, '127.0.0.1', () =>
   console.log('READY ' + server.address().port),
 )
 // The window owns the runtime, including when macOS terminates it abruptly.
-process.stdin.resume()
-process.stdin.on('end', () => process.exit(0))
+if (desktop) {
+  process.stdin.resume()
+  process.stdin.on('end', () => process.exit(0))
+}

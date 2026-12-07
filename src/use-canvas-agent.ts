@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { createWorkspaceTools } from './workspace-tools'
+import { conversationOf } from './chat-history'
 import type { BoardSession } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 
 type ModelOption = { id: string; name: string }
 const actions = [
+  'extract',
   'list',
   'read',
   'create',
@@ -14,6 +16,7 @@ const actions = [
   'delete',
 ] as const
 const statusText: Record<string, string> = {
+  extract: '正在处理原件',
   list: '正在查看目录',
   read: '正在读取文件',
   create: '正在创建画布对象',
@@ -22,25 +25,31 @@ const statusText: Record<string, string> = {
   move: '正在移动文件',
   delete: '正在删除文件',
 }
+function newChannel() {
+  return { socket: null as WebSocket | null, status: '', answer: '', error: '',
+    model: '', latest: '', cancelled: false, extraction: undefined as AbortController | undefined, renderTimer: undefined as number | undefined }
+}
+type Channel = ReturnType<typeof newChannel>
+function disconnect(channel: Channel) {
+  window.clearTimeout(channel.renderTimer)
+  channel.renderTimer = undefined
+  const socket = channel.socket
+  channel.socket = null
+  channel.extraction?.abort()
+  socket?.close()
+}
+
 export function useCanvasAgent(
   editor: Editor | null,
   session: BoardSession | null,
 ) {
   const [models, setModels] = useState<ModelOption[]>([]),
     [selected, setSelected] = useState(''),
-    [status, setStatus] = useState(''),
-    [answer, setAnswer] = useState(''),
-    [error, setError] = useState('')
-  const socket = useRef<WebSocket | null>(null),
-    busy = useRef(false),
-    cancelled = useRef(false),
-    active = useRef<string>(''),
-    latest = useRef(''),
-    pendingRender = useRef<number | undefined>(undefined)
-  function clearPendingRender() {
-    window.clearTimeout(pendingRender.current)
-    pendingRender.current = undefined
-  }
+    [catalogError, setCatalogError] = useState('')
+  const channels = useMemo(() => new Map<string, Channel>(), [editor, session])
+  const [, render] = useReducer((n: number) => n + 1, 0)
+  const id = session?.activeConversation
+  const current = id ? channels.get(id) : undefined
   useEffect(() => {
     const abort = new AbortController()
     void fetch('/api/pi/models', { signal: abort.signal })
@@ -56,53 +65,58 @@ export function useCanvasAgent(
             : catalog.defaultModel || '',
         )
         if (!catalog.models.length)
-          setError('尚未配置模型，请在本机导入模型网关。')
+          setCatalogError('尚未配置模型，请在本机导入模型网关。')
       })
       .catch(() => {
         if (!abort.signal.aborted)
-          setError('Pi 后端未连接，仍可使用画布和本地大纲。')
+          setCatalogError('Pi 后端未连接，仍可使用画布和本地大纲。')
       })
     return () => abort.abort()
   }, [])
+  useEffect(() => () => {
+    for (const channel of channels.values()) disconnect(channel)
+    channels.clear()
+  }, [channels])
   useEffect(() => {
-    setAnswer('')
-    setStatus('')
-    return () => {
-      clearPendingRender()
-      const ws = socket.current
-      socket.current = null
-      busy.current = false
-      ws?.close()
+    for (const [otherId, channel] of channels) {
+      if (otherId !== id && !channel.status) disconnect(channel)
     }
-  }, [editor, session])
+  }, [channels, id])
+
   function choose(id: string) {
-    if (busy.current) return
+    if (current?.status) return
     setSelected(id)
     localStorage.setItem('thinkshaper-model', id)
-    setError('')
+    if (current) current.error = ''
+    render()
   }
   function cancel() {
-    if (!busy.current) return
-    cancelled.current = true
-    setStatus('正在停止')
-    const ws = socket.current
+    if (!current?.status) return
+    current.extraction?.abort()
+    current.cancelled = true
+    current.status = '正在停止'
+    render()
+    const ws = current.socket
     if (ws?.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ type: 'cancel' }))
     else ws?.close()
   }
-  function send(text: string, reference?: { id: string; name: string }) {
-    if (!editor || !session || busy.current || !text.trim()) return false
-    if (!selected) {
-      setError('没有可用的 Pi 模型，请检查本机网关配置。')
+  function send(text: string, reference?: { id: string; name: string }, skill?: string) {
+    if (!editor || !session || !id || !text.trim()) return false
+    const channel = channels.get(id) || newChannel()
+    if (channel.status) return false
+    channels.set(id, channel)
+    const refresh = () => { if (session.activeConversation === id) render() }
+    if (!selected || text.length > 16000) {
+      channel.error = !selected ? '没有可用的 Pi 模型，请检查本机网关配置。' : '单条消息最多 16000 个字符。'
+      refresh()
       return false
     }
-    if (text.length > 16000) {
-      setError('单条消息最多 16000 个字符。')
-      return false
-    }
-    const previous = session.board.messages.slice(-8)
+    const previous = session.board.messages.filter((m) => conversationOf(m) === id).slice(-8)
     const prompt = {
       type: 'prompt',
+      conversationId: id,
+      skill,
       boardId: session.board.id,
       modelId: selected,
       text,
@@ -112,22 +126,13 @@ export function useCanvasAgent(
         text: m.text.slice(0, 800),
       })),
     }
-    session.change({
-      messages: [
-        ...session.board.messages,
-        {
-          role: 'user',
-          text: (reference ? '@' + reference.name + '  ' : '') + text,
-        },
-      ],
-    })
-    setError('')
-    setAnswer('')
-    setStatus('正在连接模型')
-    busy.current = true
-    cancelled.current = false
-    latest.current = ''
-    let ws = socket.current
+    session.appendMessage(id, { role: 'user', text: (skill ? '/skill:' + skill + '  ' : '') + (reference ? '@' + reference.name + '  ' : '') + text })
+    channel.error = ''
+    channel.answer = channel.latest = ''
+    channel.status = '正在连接模型'
+    channel.cancelled = false
+    refresh()
+    let ws = channel.socket
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(prompt))
       return true
@@ -135,46 +140,55 @@ export function useCanvasAgent(
     const url = new URL('/api/pi/chat', location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     ws = new WebSocket(url)
-    socket.current = ws
+    channel.socket = ws
     const client = ws
     const tools = createWorkspaceTools(editor, session, 'Pi')
     const finish = (message?: string) => {
-      clearPendingRender()
-      setAnswer('')
-      setStatus('')
-      busy.current = false
-      latest.current = ''
-      if (message) setError(message)
+      window.clearTimeout(channel.renderTimer)
+      channel.renderTimer = undefined
+      channel.answer = channel.status = channel.latest = ''
+      channel.error = message || ''
+      if (session.activeConversation !== id) disconnect(channel)
+      refresh()
     }
     client.onopen = () => {
-      if (socket.current === client) client.send(JSON.stringify(prompt))
+      if (channel.socket === client) client.send(JSON.stringify(prompt))
     }
     client.onclose = () => {
-      if (socket.current !== client) return
-      socket.current = null
-      if (busy.current)
+      if (channel.socket === client) channel.extraction?.abort()
+      if (channel.socket !== client) return
+      channel.socket = null
+      if (channel.status)
         finish(
-          cancelled.current
+          channel.cancelled
             ? '已停止。'
             : 'Pi 连接中断，画布中已保存的操作可以从版本历史查看。',
         )
     }
     client.onmessage = async (event) => {
-      if (socket.current !== client || !busy.current) return
+      if (channel.socket !== client || !channel.status) return
       const m = JSON.parse(event.data)
       if (m.type === 'tool') {
         if (
           m.boardId !== session.board.id ||
           !actions.includes(m.method) ||
-          cancelled.current
+          channel.cancelled
         )
           return
-        setStatus(statusText[m.method])
+        channel.status = statusText[m.method]
+        refresh()
         const respond = (packet: object) => {
-          if (client.readyState === WebSocket.OPEN && socket.current === client)
+          if (client.readyState === WebSocket.OPEN && channel.socket === client)
             client.send(JSON.stringify({ type: 'result', id: m.id, ...packet }))
         }
         try {
+          if (m.method === 'extract') {
+            const controller = new AbortController()
+            channel.extraction = controller
+            try { respond({value: await tools.extract(m.args, controller.signal)}) }
+            finally { if (channel.extraction === controller) channel.extraction = undefined }
+            return
+          }
           const method = tools[m.method as keyof typeof tools] as (
             args: never,
           ) => Promise<unknown>
@@ -186,49 +200,34 @@ export function useCanvasAgent(
           })
         }
       } else if (m.type === 'started') {
-        active.current = m.model
-        setStatus('正在思考')
-      } else if (m.type === 'delta' && !cancelled.current) {
-        latest.current += m.text
+        channel.model = m.model
+        channel.status = '正在思考'
+        refresh()
+      } else if (m.type === 'delta' && !channel.cancelled) {
+        channel.latest += m.text
         // Parse one Markdown update per short batch, including the latest partial block.
-        if (pendingRender.current === undefined) {
-          pendingRender.current = window.setTimeout(() => {
-            pendingRender.current = undefined
-            if (cancelled.current) return
-            setAnswer(latest.current)
-            setStatus('正在回复')
+        if (channel.renderTimer === undefined) {
+          channel.renderTimer = window.setTimeout(() => {
+            channel.renderTimer = undefined
+            if (channel.cancelled) return
+            channel.answer = channel.latest
+            channel.status = '正在回复'
+            refresh()
           }, 64)
         }
       } else if (m.type === 'done') {
-        session.change({
-          messages: [
-            ...session.board.messages,
-            {
-              role: 'assistant',
-              text: m.text,
-              model: m.model || active.current,
-            },
-          ],
-        })
+        session.appendMessage(id, { role: 'assistant', text: m.text, model: m.model || channel.model })
         finish()
       } else if (m.type === 'error') finish(m.message)
       else if (m.type === 'cancelled') {
-        if (latest.current)
-          session.change({
-            messages: [
-              ...session.board.messages,
-              {
-                role: 'assistant',
-                text: latest.current,
-                model: active.current,
-              },
-            ],
-          })
+        if (channel.latest)
+          session.appendMessage(id, { role: 'assistant', text: channel.latest, model: channel.model })
         finish('已停止。')
       }
     }
     return true
   }
-  return { models, selected, choose, send, cancel, status, answer, error }
+  return { models, selected, choose, send, cancel, status: current?.status || '',
+    answer: current?.answer || '', error: current?.error || catalogError }
 }
 export type CanvasAgent = ReturnType<typeof useCanvasAgent>

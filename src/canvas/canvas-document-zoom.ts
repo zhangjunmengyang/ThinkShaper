@@ -1,4 +1,5 @@
 import type { Editor } from './canvas-engine'
+import { noteDocumentZoom } from './note-document-zoom'
 import { CanvasDocumentTitleMotion } from './canvas-document-title-motion'
 
 // Project the canvas and paper with Rightoo's camera interpolation. The world
@@ -11,6 +12,7 @@ export function canvasDocumentZoom(
   alreadyOpen = false,
 ) {
   const engine = editor.getContainer()
+  if (editor.getShape(id)?.type === 'note') return noteDocumentZoom(editor, panel, id, alreadyOpen)
   const escaped = CSS.escape(id)
   const file = engine.querySelector<HTMLElement>(
     `[data-file-card][data-shape-id="${escaped}"],[data-file-card][data-shape-id="${CSS.escape(id.replace(/^shape:/, ''))}"]`,
@@ -46,6 +48,15 @@ export function canvasDocumentZoom(
   if (file) {
     const copy = file.cloneNode(true) as HTMLElement
     copy.removeAttribute('data-file-card')
+    const movie = file.querySelector('video')
+    if (movie) {
+      const still = document.createElement('canvas')
+      still.width = 320
+      still.height = Math.round(320 * (movie.videoHeight || 9) / (movie.videoWidth || 16))
+      still.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain'
+      if (movie.readyState >= 2) still.getContext('2d')?.drawImage(movie, 0, 0, still.width, still.height)
+      copy.querySelector('video')?.replaceWith(still)
+    }
     copy.style.cssText = `width:${file.offsetWidth}px;height:${file.offsetHeight}px;transform-origin:0 0;transform:scale(${width / file.offsetWidth});`
     cover.append(copy)
     panel.append(cover)

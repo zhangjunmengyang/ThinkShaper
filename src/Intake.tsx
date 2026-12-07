@@ -1,3 +1,4 @@
+import { mediaKind, processMedia } from './knowledge'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clipboard,
@@ -82,14 +83,21 @@ export function Intake({
     [error, setError] = useState(''),
     [borrowed, setBorrowed] = useState(''),
     [using, setUsing] = useState(false)
+  const processing = useRef<AbortController | null>(null)
+  const [operation,setOperation] = useState('')
+  const [bundle,setBundle] = useState('')
   const input = useRef<HTMLInputElement>(null),
     job = useRef(0),
     alive = useRef(true),
     known = useMemo(() => entries(editor), [editor])
   useEffect(
-    () => () => {
+    () => {
+      alive.current = true
+      return () => {
+      processing.current?.abort()
       alive.current = false
       job.current++
+      }
     },
     [],
   )
@@ -99,6 +107,8 @@ export function Intake({
       .filter((s) => s.type === 'mindmap' && s.meta.sourceName)
       .reverse()
   function reset() {
+    processing.current?.abort()
+    setOperation(''); setBundle('')
     job.current++
     setMode(null)
     setStep('input')
@@ -113,6 +123,8 @@ export function Intake({
     setUsing(false)
   }
   async function pick(f: File) {
+    processing.current?.abort()
+    setBundle(''); setOperation('')
     const n = ++job.current
     setError('')
     setSource('')
@@ -131,6 +143,22 @@ export function Intake({
         setError(e instanceof Error ? e.message : '无法读取文件')
     } finally {
       if (alive.current && n === job.current) setBusy(false)
+    }
+  }
+  async function recognize(method: 'extract' | 'compile') {
+    if (!file || busy) return
+    const n = ++job.current
+    const controller = new AbortController()
+    processing.current = controller
+    setBusy(true); setError('')
+    setOperation(method === 'compile' ? '正在编译视频知识…' : '正在提取文字…')
+    try {
+      const result = await processMedia(file,file.name,method,controller.signal)
+      if (alive.current && job.current === n) {setSource(result.text); setBundle(result.bundle || '')}
+    } catch (e) {
+      if (!controller.signal.aborted && alive.current && job.current === n) setError(e instanceof Error ? e.message : '资料处理失败')
+    } finally {
+      if (alive.current && job.current === n) {setBusy(false); setOperation('')}
     }
   }
   function preview() {
@@ -172,6 +200,10 @@ export function Intake({
           x: originalOnly && at ? at.x : x - 150,
           y: originalOnly && at ? at.y : p.y - 60,
         })
+      if (sourceId && original && source.trim()) {
+        const shape = editor.getShape(sourceId)
+        if (shape) editor.updateShape({id:sourceId,type:shape.type,meta:{...shape.meta, knowledgeText:source, ...(bundle ? {knowledgeBundle:bundle} : {})}})
+      }
       if (!topics || !l) {
         if (sourceId && !at) focusShapes(editor, [sourceId])
         onNotice('原件已放入画布')
@@ -402,6 +434,13 @@ export function Intake({
                 {busy ? '正在读取原件…' : file?.name || '选择原件'}
               </button>
             )}
+            {file && (mode === 'media' || mode === 'image') && <div className="knowledge-actions">
+              {bundle && <a href={'/api/knowledge/bundles/'+bundle+'.zip'} download>下载知识包</a>}
+              {operation ? <><span role="status">{operation}</span><button onClick={()=>processing.current?.abort()}>取消</button></> : <>
+                <button disabled={busy} onClick={()=>void recognize('extract')}>{mode === 'image' ? '识别图片文字' : '提取带时码的文字'}</button>
+                {mediaKind(file.type,file.name) === 'video' && <button disabled={busy} onClick={()=>void recognize('compile')}>用视觉模型编译视频</button>}
+              </>}
+            </div>}
             <label>
               主题
               <input
@@ -434,12 +473,13 @@ export function Intake({
             )}
             <p className="minor">
               {mode === 'media' || mode === 'image'
-                ? '本地可保存原件，并使用已有转写或识别文字。自动识别服务待接入。'
+                ? '可识别原件或粘贴已有文字。编译视频时，视觉模型会读取采样画面及对应转写。'
                 : mode === 'idea'
                   ? '从核心问题、已知信息和下一步验证三个分支起草。'
                   : '本地按标题、列表和段落生成层级。'}
             </p>
             {error && <p role="alert">{error}</p>}
+            {file && source.trim() && <button className="text-button" disabled={busy} onClick={()=>void submit(true)}>保存原件与文字</button>}
             <button
               className="solid"
               disabled={

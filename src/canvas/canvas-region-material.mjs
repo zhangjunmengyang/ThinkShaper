@@ -1,6 +1,7 @@
+import { regionsBackToFront } from './nested-regions.mjs'
+
 export function canvasRegions(elements, palette) {
-  return elements
-    .filter((e) => e.type === 'frame' && !e.isDeleted && e.opacity > 0)
+  return regionsBackToFront(elements.filter((e) => e.type === 'frame' && !e.isDeleted && e.opacity > 0))
     .map((e) => ({
       ...e,
       fill:

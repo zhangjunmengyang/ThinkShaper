@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Layers3,
   ChevronDown,
   Plus,
   FolderOpen,
+  BookOpen, Terminal,
   FileInput,
   MessagesSquare,
   Sparkles,
   Hand,
-  ListTree,
   X,
   FilePenLine,
   LayoutGrid,
@@ -28,7 +28,6 @@ import {
 } from './boards'
 import {
   addMap,
-  addMarkdownFile,
   addNote,
   attachFile,
   focusShapes,
@@ -40,19 +39,21 @@ import { canvasPalette } from './canvas/canvas-palette'
 import { prepareCanvasSnapshot } from './canvas/excalidraw-persistence.mjs'
 import { cleanDescription, descriptionLimit } from './files'
 import { Library, templates } from './Library'
+import { SkillsPanel, type CanvasSkill } from './SkillsPanel'
+import { LocalAgentPanel } from './LocalAgentPanel'
 import { Conversation } from './Conversation'
 import { Intake } from './Intake'
 import { FilePanel } from './FilePanel'
-import { Outline } from './Outline'
 import { Selection } from './Selection'
-import { ObjectDocument, type DocumentTarget } from './ObjectDocument'
+import type { DocumentTarget } from './ObjectDocument'
 import {
   ComponentRail,
   type PaletteItem,
   type DrawingTool,
 } from './ComponentRail'
 import { placeDrawing, type Point } from './canvas-commands'
-type Panel = 'chat' | 'files' | 'outline' | null
+const ObjectDocument = lazy(() => import('./ObjectDocument').then(m => ({ default: m.ObjectDocument })))
+type Panel = 'chat' | 'files' | 'skills' | 'terminal' | null
 type Modal = 'library' | 'intake' | 'rename' | 'create' | null
 type Tool = DrawingTool | 'selection' | 'hand'
 function IconButton({
@@ -87,8 +88,7 @@ export function App() {
       window.innerWidth > 950 ? 'chat' : null,
     ),
     [modal, setModal] = useState<Modal>(null),
-    [menu, setMenu] = useState<'board' | null>(null),
-    [documentId, setDocumentId] = useState<string | null>(null)
+    [menu, setMenu] = useState<'board' | null>(null)
   const [tool, setTool] = useState<Tool>('selection'),
     [count, setCount] = useState(0),
     [chosen, setChosen] = useState<string[]>([]),
@@ -104,6 +104,7 @@ export function App() {
   const readObject = useCallback((id: string, topic?: string) => {
     setReading({ id: id.startsWith('shape:') ? id : 'shape:' + id, topic, canvas: true })
   }, [])
+  const [skillChoice,setSkillChoice] = useState<{board:string; conversation:string; skill:CanvasSkill} | null>(null)
   const agent = useCanvasAgent(editor, session)
   const localAgent = useLocalAgent(editor, session)
   const fileAt = useRef<Point | undefined>(undefined)
@@ -251,7 +252,6 @@ export function App() {
     setEditor(null)
     setExample(false)
     setReading(null)
-    setDocumentId(null)
     closeOverlays()
     setSession(new BoardSession(b))
   }
@@ -275,9 +275,8 @@ export function App() {
         setModal('library')
       })
   }
-  function openPanel(next: Panel, id: string | null = null) {
-    setDocumentId(id)
-    setPanel((current) => (current === next && !id ? null : next))
+  function openPanel(next: Panel) {
+    setPanel((current) => (current === next ? null : next))
     closeOverlays()
   }
   function selectTool(next: Tool) {
@@ -315,7 +314,7 @@ export function App() {
     })
   }
   async function attach(files: File[], at?: { x: number; y: number }) {
-    if (!editor || !files.length) return
+    if (!editor || editor.getInstanceState().isReadonly || !files.length) return
     setPanel((current) => (current === 'files' ? null : current))
     const center = at || point(),
       before = new Set(editor.getCurrentPageShapes().map((s) => s.id))
@@ -360,12 +359,14 @@ export function App() {
       case 'map':
         createMindMap(editor, '中心主题', at ?? point(), !at)
         break
-      case 'document':
-        addMarkdownFile(editor, at ?? point())
-        break
+      case 'image':
+      case 'video':
       case 'file':
         fileAt.current = at
-        filesInput.current?.click()
+        if (filesInput.current) {
+          filesInput.current.accept = item === 'image' ? 'image/*' : item === 'video' ? 'video/*,.mov,.m4v' : ''
+          filesInput.current.click()
+        }
         break
       case 'intake':
         setIntakeAt(at)
@@ -384,15 +385,25 @@ export function App() {
     }
   }
   const openDocument = useCallback((id: string) => {
-    setDocumentId(id.startsWith('shape:') ? id : 'shape:' + id)
-    setPanel('files')
+    setReading({id: id.startsWith('shape:') ? id : 'shape:' + id})
     setMenu(null)
     setModal(null)
   }, [])
   return (
     <div
       className={'workspace' + (focus ? ' focus-mode' : '')}
+      onPasteCapture={(e) => {
+        if (!editor || reading || modal || !(e.target instanceof Element) ||
+          !e.target.closest('.canvas-engine,.empty-board') ||
+          e.target.closest('input,textarea,[contenteditable=true]')) return
+        const media = Array.from(e.clipboardData.files).filter(file => /^(image|video)\//.test(file.type))
+        if (!media.length) return
+        e.preventDefault()
+        e.stopPropagation()
+        run(() => attach(media))
+      }}
       onDragOver={(e) => {
+        if (reading || modal) return
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
           setDragging(true)
@@ -403,7 +414,7 @@ export function App() {
           setDragging(false)
       }}
       onDropCapture={(e) => {
-        if (!e.dataTransfer.files.length) return
+        if (reading || modal || !e.dataTransfer.files.length) return
         e.preventDefault()
         e.stopPropagation()
         setDragging(false)
@@ -491,6 +502,9 @@ export function App() {
               创建副本
             </button>
             <hr />
+            {window.thinkshaperDesktopKey && <button title="在本机 Agent 中继续" onClick={()=>{
+              openPanel('terminal'); void localAgent.refresh()
+            }}><Terminal/>连接外部终端</button>}
             <button onClick={() => boardInput.current?.click()}>
               <FileInput />
               导入画布文件
@@ -503,7 +517,6 @@ export function App() {
           <button
             className="compact-action"
             onClick={() => {
-              setDocumentId(null)
               setPanel('files')
             }}
           >
@@ -527,17 +540,14 @@ export function App() {
             active={panel === 'files'}
             action={() => openPanel('files')}
           />
-          <IconButton
-            label="画布大纲"
-            icon={ListTree}
-            active={panel === 'outline'}
-            action={() => openPanel('outline')}
-          />
+
+          <IconButton label="技能" icon={BookOpen} active={panel === 'skills'} action={() => openPanel('skills')} />
         </nav>
       )}
       {!focus && <ComponentRail active={tool} onUse={useItem} />}
       {!focus && chosen.length > 0 && editor && !menu && (
         <Selection
+          key={JSON.stringify(chosen)}
           editor={editor}
           ids={chosen}
           open={readObject}
@@ -552,10 +562,18 @@ export function App() {
           closeOverlays()
         }}
       />
+      {panel === 'terminal' && !focus && <aside className="conversation floating terminal-panel" aria-label="外部终端">
+        <LocalAgentPanel agent={localAgent} close={()=>setPanel(null)} />
+      </aside>}
+      {panel === 'skills' && session && !focus && <SkillsPanel onClose={() => setPanel(null)} onUse={skill => {
+        setSkillChoice({board:session.board.id,conversation:session.activeConversation,skill})
+        setPanel('chat')
+      }}/>}
       {panel === 'chat' && session && !focus && (
         <Conversation
-          localAgent={localAgent}
-          key={'chat-' + session.board.id}
+          selectedSkill={skillChoice?.board === session.board.id && skillChoice.conversation === session.activeConversation ? skillChoice.skill : null}
+          clearSkill={() => setSkillChoice(null)}
+          key={'chat-' + session.board.id + ':' + session.activeConversation}
           session={session}
           editor={editor}
           agent={agent}
@@ -564,26 +582,18 @@ export function App() {
           onNotice={notify}
         />
       )}
-      {panel === 'outline' && editor && !focus && (
-        <Outline
-          editor={editor}
-          onClose={() => setPanel(null)}
-          onAdd={newMap}
-        />
-      )}
       {panel === 'files' && editor && session && !focus && (
         <FilePanel
           session={session}
           restore={(b) => run(() => switchBoard(b))}
-          key={session?.board.id + String(documentId)}
+          key={'files-' + session.board.id}
           editor={editor}
-          initialId={documentId}
-          onRead={(id) => setReading({id})}
+          onAdd={newMap}
           onClose={() => setPanel(null)}
           onNotice={notify}
         />
       )}
-      {reading && editor && session && <ObjectDocument key={JSON.stringify(reading)}
+      {reading && editor && session && <Suspense fallback={null}><ObjectDocument key={JSON.stringify(reading)}
         editor={editor} session={session} target={reading} onNavigate={(target) => setReading({...target, canvas: reading.canvas, nested: true})}
         onReturn={() => {
           setReading(null)
@@ -593,7 +603,7 @@ export function App() {
           const svg = editor.getContainer().querySelector<SVGSVGElement>('[data-mind-map="' + CSS.escape(shape.id) + '"]')
           if (svg) requestAnimationFrame(() => svg.dispatchEvent(new CustomEvent('thinkshaper:reveal-topic', { detail: reading.topic })))
           else editor.select(shape.id)
-        }} />}
+        }} /></Suspense>}
       {editor && count === 0 && panel !== 'files' && !focus && (
         <div className="empty-board">
           <span className="empty-glyph">

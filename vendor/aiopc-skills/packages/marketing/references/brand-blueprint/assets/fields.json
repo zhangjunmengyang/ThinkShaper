@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "objects": {
+    "brand": {
+      "required": ["名称", "目标", "版本", "更新日期"],
+      "fields": {"名称":"name", "目标":"goal", "版本":"revision", "更新日期":"updated", "当前判断":"assessment", "原文入口":"source_url"}
+    },
+    "lane": {
+      "required": ["名称", "目的", "顺序"],
+      "fields": {"名称":"name", "目的":"purpose", "顺序":"order"}
+    },
+    "node": {
+      "required": ["标题", "泳道", "位置", "类型", "状态", "目的", "成果"],
+      "fields": {"标题":"title", "摘要":"summary", "泳道":"lane", "位置":"slot", "类型":"kind", "状态":"status", "时间提示":"time_hint", "计划日期":"planned_on", "目的":"purpose", "成果":"deliverable", "承接能力":"skills", "跟进人":"owner", "触发条件":"trigger", "反馈问题":"questions", "成立后":"if_met", "未成立时":"if_not", "判断":"decision", "判断说明":"decision_note", "证据":"evidence", "前置节点":"requires", "关联节点":"related", "依据与成果链接":"links", "关联项目对象":"external_refs"}
+    }
+  },
+  "enums": {
+    "kind": {"action":"事项", "checkpoint":"观察点", "direction":"后续方向"},
+    "status": {"proposed":"建议", "planned":"已安排", "active":"进行中", "blocked":"受阻", "done":"已完成", "deferred":"暂缓"},
+    "decision": {"unreviewed":"未判断", "observing":"观察中", "proceed":"继续", "adjust":"调整", "hold":"等待"}
+  }
+}

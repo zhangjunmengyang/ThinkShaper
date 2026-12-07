@@ -8,11 +8,14 @@ import {
 } from './file-history'
 import { createNonSecureContextUuid as uuid } from './canvas/uuid'
 import { cleanDescription } from './files'
+import { chatDraftKey, chatHistory, conversationOf, firstConversation } from './chat-history'
 export type Camera = { x: number; y: number; z: number }
 export type Message = {
   role: 'user' | 'assistant'
   text: string
   model?: string
+  conversationId?: string
+  time?: number
 }
 export type Board = {
   id: string
@@ -25,6 +28,7 @@ export type Board = {
   snapshot?: Record<string, unknown>
   camera?: Camera
   messages: Message[]
+  conversationStarts?: Record<string, number>
 }
 export const newBoard = (title = '未命名画布', description = ''): Board => ({
   id: uuid(),
@@ -156,6 +160,7 @@ async function write(
   actor: string,
   commitId: string,
   protectedWrite = false,
+  restores?: ReadonlyMap<string, number>,
 ) {
   const database = await db
   return new Promise<{ board: Board; merged: boolean }>((resolve, reject) => {
@@ -210,7 +215,10 @@ async function write(
         // The first write after upgrading records the starting files, too.
         if (disk && !disk.commitId)
           for (const row of fileChanges(undefined, disk, '你')) record(row)
-        for (const row of fileChanges(disk, result, actor)) record(row)
+        for (const row of fileChanges(disk, result, actor)) {
+          const restoredFrom = restores?.get(row.id)
+          record(restoredFrom === undefined ? row : { ...row, action: '恢复', restoredFrom })
+        }
         for (const c of result.conflicts || [])
           if (!disk?.conflicts?.some((old) => old.key === c.key))
             record({
@@ -248,12 +256,35 @@ async function write(
 const recoveryKey = (id: string) => 'thinkshaper-recovery:' + id
 export class BoardSession {
   board: Board
+  activeConversation: string
+  selectConversation(id: string) {
+    this.activeConversation = id
+    const key = 'thinkshaper-chat:' + this.board.id
+    sessionStorage.setItem(key, id)
+    localStorage.setItem(key, id)
+    this.notify()
+  }
+  newConversation() {
+    const current = this.activeConversation
+    const hasMessages = this.board.messages.some((m) => conversationOf(m) === current)
+    if (!hasMessages && !sessionStorage.getItem(chatDraftKey(this.board.id, current))) return
+    const id = uuid()
+    const starts = this.board.conversationStarts || {}
+    this.change({ conversationStarts: {
+      ...starts,
+      [current]: starts[current] ?? (hasMessages ? 0 : Date.now()),
+      [id]: Date.now(),
+    } })
+    this.selectConversation(id)
+  }
+  appendMessage(conversationId: string, message: Message) {
+    this.change({ messages: [...this.board.messages, { ...message, conversationId, time: Date.now() }] })
+  }
   private base: Board
   private dirty = false
   private writing: Promise<void> | null = null
   private commitId?: string
-  private actor = '你'
-  private protectedWrite = false
+  private fileActions: Promise<void> = Promise.resolve()
   private timer?: ReturnType<typeof setTimeout>
   private startedAt = 0
   status = '已保存'
@@ -273,6 +304,10 @@ export class BoardSession {
   replace = (_board: Board) => {}
   constructor(board: Board) {
     this.board = this.base = board
+    const key = 'thinkshaper-chat:' + board.id
+    const remembered = sessionStorage.getItem(key) || localStorage.getItem(key)
+    const history = chatHistory(board)
+    this.activeConversation = history.find((row) => row.id === remembered)?.id || history[0]?.id || firstConversation
     try {
       const camera = JSON.parse(
         sessionStorage.getItem('thinkshaper-camera:' + board.id) || 'null',
@@ -347,6 +382,7 @@ export class BoardSession {
         | 'snapshot'
         | 'camera'
         | 'messages'
+        | 'conversationStarts'
         | 'conflicts'
       >
     >,
@@ -363,6 +399,7 @@ export class BoardSession {
     this.status = '保存中'
     if (
       'messages' in patch ||
+      'conversationStarts' in patch ||
       'title' in patch ||
       'conflicts' in patch ||
       'description' in patch
@@ -374,19 +411,12 @@ export class BoardSession {
       Math.max(0, Math.min(350, 2000 - (performance.now() - this.startedAt))),
     )
   }
-  async asAuthor<T>(actor: string, work: () => T): Promise<T> {
-    this.actor = actor
-    this.protectedWrite = true
-    try {
-      const result = work()
-      await this.flush()
-      return result
-    } finally {
-      this.actor = '你'
-      this.protectedWrite = false
-    }
+  queueFileAction<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.fileActions.then(work)
+    this.fileActions = result.then(() => {}, () => {})
+    return result
   }
-  flush(): Promise<void> {
+  flush(actor = '你', protectedWrite = false, restores?: ReadonlyMap<string, number>): Promise<void> {
     clearTimeout(this.timer)
     this.startedAt = 0
     if (this.writing) return this.writing
@@ -402,9 +432,10 @@ export class BoardSession {
             ;({ board: saved, merged } = await write(
               this.base,
               draft,
-              this.actor,
+              actor,
               this.commitId,
-              this.protectedWrite,
+              protectedWrite,
+              restores,
             ))
           } catch (e) {
             if (e instanceof StaleFile) {
@@ -421,12 +452,16 @@ export class BoardSession {
             }
             throw e
           }
+          // Input received while the first transaction was saving belongs to the next human edit.
+          actor = '你'
+          protectedWrite = false
+          restores = undefined
           const camera = this.board.camera
           this.base = saved
           this.board = this.dirty
             ? {
                 ...(merged
-                  ? mergeBoards(draft, this.board, saved, this.actor)
+                  ? mergeBoards(draft, this.board, saved, '你')
                   : this.board),
                 revision: saved.revision,
                 commitId: saved.commitId,
@@ -481,6 +516,7 @@ export async function initialBoard() {
             draft.title,
             draft.description,
             draft.messages,
+            draft.conversationStarts,
             draft.snapshot,
             draft.conflicts,
           ],
@@ -488,6 +524,7 @@ export async function initialBoard() {
             saved.title,
             saved.description,
             saved.messages,
+            saved.conversationStarts,
             saved.snapshot,
             saved.conflicts,
           ],
@@ -539,6 +576,9 @@ export function readBoardFile(text: string, name: string): Board {
     camera.z > 0
       ? { camera }
       : {}),
+    conversationStarts: Object.fromEntries(Object.entries(raw.conversationStarts || {}).filter(
+      ([id, time]) => id.length > 0 && id.length <= 128 && typeof time === 'number' && Number.isFinite(time),
+    )) as Record<string, number>,
     messages: Array.isArray(raw.messages)
       ? raw.messages.filter(
           (m: Message) =>

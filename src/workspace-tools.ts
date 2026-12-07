@@ -1,3 +1,4 @@
+import { processMedia } from './knowledge'
 import {
   type BoardSession,
   fileHead,
@@ -7,7 +8,7 @@ import {
 } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { createShapeId } from './canvas/canvas-engine'
-import { markdownFileCard } from './canvas-commands'
+import { migrateMarkdownCard } from './canvas/note-document'
 import { layoutMindMap, type Topic } from './canvas/canvas-mind-map'
 import {
   entries,
@@ -30,6 +31,8 @@ import {
   stamp,
   pageRows,
   pageText,
+  pageLines,
+  type LinePosition,
 } from './tool-budget'
 
 type Query = {
@@ -120,7 +123,7 @@ export function applyFile(editor: Editor, id: string, file?: StoredFile) {
     return
   }
   if (file.asset) editor.api.addFiles([file.asset])
-  const { shape } = file
+  const shape = migrateMarkdownCard(file.shape)
   const parent = editor.getShape(shape.parentId)
     ? shape.parentId
     : editor.getCurrentPageId()
@@ -186,7 +189,9 @@ export function createWorkspaceTools(
     const item = lookup(path)
     if (!item) throw Error('文件不存在或已移动')
     const rev = await tagFor(item, await head(item.id))
-    if ((expect ?? seen.get(item.id)) !== rev) throw stale()
+    const previous = expect ?? seen.get(item.id)
+    if (previous === undefined) throw Error('修改已有文件前请先读取，或传入 expect')
+    if (previous !== rev) throw stale()
     checkEditable(editor, item)
     return item
   }
@@ -204,26 +209,80 @@ export function createWorkspaceTools(
     if (!result?.value) throw Error('版本内容不可用')
     return { file: result.value, meta: matched }
   }
-  // Tools issued by a single client execute in order, even with concurrent callers.
-  let queue = Promise.resolve<unknown>(null)
-  const change = <T>(fn: () => Promise<() => T>) => {
-    const work = queue.then(async () => {
+  const change = <T extends { ref: string }>(fn: () => Promise<() => T>, restores?: Map<string, number>) =>
+    session.queueFileAction(async () => {
       await session.refresh()
       const snapshot = session.board.snapshot,
         revision = session.board.revision
       if (editor.disposed) throw Error('画布已切换，请重新打开工作区')
       const apply = await fn()
-      return session.asAuthor(actor, () => {
-        if (
-          session.board.revision !== revision ||
-          session.board.snapshot !== snapshot
-        )
-          throw stale()
-        return apply()
-      })
+      if (session.board.revision !== revision || session.board.snapshot !== snapshot) throw stale()
+      const result = apply()
+      await session.flush(actor, true, restores)
+      const savedRevision = session.board.revision
+      const item = lookup(result.ref)
+      if (item && item.kind !== 'folder') {
+        const saved = await head(result.ref)
+        if (saved?.revision === savedRevision && saved.actor === actor && saved.action !== '删除') {
+          seen.set(result.ref, etag(item, saved))
+          readPaths.set(item.path, result.ref)
+        }
+      }
+      return result
     })
-    queue = work.catch(() => {})
-    return work
+  async function fileSource(source?: string, sourceExpect?: string) {
+    const origin = source ? lookup(source) : undefined
+    if (source && !origin) throw Error('来源文件不存在，请重新查看目录')
+    if (origin?.kind === 'folder' || (sourceExpect && !origin))
+      throw Error('请选择具体来源文件')
+    if (!origin) return {}
+    const originHead = await head(origin.id)
+    const expected = sourceExpect ?? seen.get(origin.id)
+    if (expected && expected !== etag(origin, originHead)) throw stale()
+    return { sourceId: origin.id, sourceName: origin.name, sourceRevision: originHead?.revision }
+  }
+  async function prepareFile(path: string, kind: 'map' | 'note', content: string,
+    purpose: string | undefined, source?: string, sourceExpect?: string) {
+    const filename = pathParts(path).at(-1)!
+    const provenance = await fileSource(source, sourceExpect)
+    const rootTitle = filename.replace(/\.md$/i, '')
+    if (!rootTitle.trim()) throw Error('请输入文件名称')
+    let topics: Topic[] | null = null
+    if (kind === 'map') {
+      // The filename supplies the root. Accept both a full outline and a list of branches.
+      topics = /^#\s+/.test(content.trim())
+        ? parseOutline(content)
+        : parseOutline(content, rootTitle)
+      topics[0].title = rootTitle
+    }
+    const layout = topics && layoutMindMap(topics)
+    const note = kind === 'note' ? noteDocumentParts(content, purpose) : null
+    return () => {
+      checkEditable(editor)
+      const id = createShapeId()
+      editor.run(() => {
+        const { parent } = destination(editor, path)
+        const position = freePosition(editor, parent)
+        editor.createShape({
+          id,
+          parentId: parent,
+          ...position,
+          type: topics ? 'mindmap' : 'note',
+          meta: {
+            workspaceDescription: purpose,
+            ...note?.meta,
+            workspaceName: filename,
+            createdAt: Date.now(),
+            ...provenance,
+          },
+          props:
+            topics && layout
+              ? { topics, w: layout.w, h: layout.h }
+              : { w: 192, h: 140, ...note?.props },
+        })
+      })
+      return { ref: id, kind, name: filename }
+    }
   }
   type DirectoryRow = {
     ref: string
@@ -235,7 +294,24 @@ export function createWorkspaceTools(
   let directory:
     | { key: string; rows: DirectoryRow[]; header: Record<string, unknown> }
     | undefined
+  let lastRead: { key: string; text: string; position: LinePosition } | undefined
   return {
+    async extract({path, target, mode = 'extract'}: {path:string; target:string; mode?:'extract'|'compile'}, signal?: AbortSignal) {
+      const source = lookup(path)
+      pathParts(target)
+      if (lookup(target)) throw Error('目标文件已存在，请选择新的笔记路径')
+      if (!source?.data?.startsWith('data:')) throw Error('请指定已放入画布的本地媒体附件')
+      const tag = await tagFor(source,await head(source.id))
+      const blob = await (await fetch(source.data, {signal})).blob()
+      const result = await processMedia(blob,source.name,mode,signal)
+      signal?.throwIfAborted()
+      return change(async () => {
+        if (lookup(target)) throw Error('目标文件已存在，请换一个路径')
+        const title = target.split('/').at(-1)!.replace(/\.md$/i,'')
+        return prepareFile(target,'note','# '+title+'\n\n> 来源：'+source.name+'\n\n'+result.text+(result.bundle ? '\n\n[下载完整知识包](/api/knowledge/bundles/'+result.bundle+'.zip)' : ''),
+          '来自 '+source.name, source.id,tag)
+      })
+    },
     async list(q: Query = {}) {
       await session.refresh()
       const all = files(),
@@ -284,6 +360,7 @@ export function createWorkspaceTools(
             v: r.revision,
             path: short(r.path),
             action: r.action,
+            restoredFrom: r.restoredFrom,
             by: short(r.actor, 20),
           })),
           { view: q.history ? 'history' : 'changes' },
@@ -293,7 +370,7 @@ export function createWorkspaceTools(
         )
       }
       const overview = !Object.keys(q).some(
-        (k) => !['limit', 'cursor'].includes(k),
+        (k) => !['depth', 'limit', 'cursor'].includes(k),
       )
       const needHeads = q.by || q.since !== undefined || q.sort === 'recent'
       const heads = new Map(
@@ -305,7 +382,7 @@ export function createWorkspaceTools(
       const counts: Record<string, number> = {}
       for (const e of all) counts[e.kind] = (counts[e.kind] || 0) + 1
       const prefix = byPath ? byPath + '/' : ''
-      const depth = q.depth ?? (overview || q.path ? 1 : Infinity)
+      const depth = q.depth ?? Infinity
       const duration =
         typeof q.since === 'string' && q.since.match(/^(\d+)([mhd])$/)
       const after = duration
@@ -335,7 +412,7 @@ export function createWorkspaceTools(
         .sort((a, b) =>
           q.sort === 'recent'
             ? (heads.get(b.id)?.time || 0) - (heads.get(a.id)?.time || 0)
-            : Number(b.kind === 'folder') - Number(a.kind === 'folder') ||
+            : (depth === 1 && Number(b.kind === 'folder') - Number(a.kind === 'folder')) ||
               a.path.localeCompare(b.path),
         )
       directory = {
@@ -371,7 +448,8 @@ export function createWorkspaceTools(
     async read({
       path,
       version,
-      offset = 0,
+      offset,
+      column,
       limit,
       expect,
       scope,
@@ -381,15 +459,18 @@ export function createWorkspaceTools(
       path: string
       version?: number
       offset?: number
+      column?: number
       limit?: number
       expect?: string
-      scope?: 'outline' | 'source' | 'metadata' | 'content' | 'markdown'
+      scope?: 'lines' | 'outline' | 'source' | 'metadata' | 'content' | 'markdown'
       topic?: string
       cursor?: string
     }) {
       await session.refresh()
-      if (path === '.' && scope === 'metadata' && version === undefined) {
+      if (path === '.' && (scope === 'metadata' || scope === 'lines') && version === undefined) {
         const b = session.board
+        const tag = stamp(b.id) + '@' + b.revision
+        if (expect && expect !== tag) throw stale()
         const metadata = {
           view: 'metadata',
           kind: 'canvas',
@@ -398,13 +479,14 @@ export function createWorkspaceTools(
           description: canvasDescription(b.description, files()),
           descriptionSource: b.description ? 'custom' : 'auto',
           revision: b.revision,
+          etag: tag,
           updated: b.updated,
         }
         return bytes(metadata) <= toolReplyBytes
           ? metadata
           : pageText(
               JSON.stringify(metadata),
-              { view: 'metadata', encoding: 'json' },
+              { view: 'metadata', encoding: 'json', etag: tag },
               offset,
               limit,
             )
@@ -414,12 +496,25 @@ export function createWorkspaceTools(
       if (!item) throw Error('文件不存在')
       const m = old?.meta || (await head(item.id)),
         tag = old ? etag(item, m) : await tagFor(item, m)
-      if (expect && tag !== expect) throw stale()
+      const continuing = column || cursor || (offset ?? 0) > (scope === 'lines' ? 1 : 0)
+      const expected = expect ?? (continuing && !old ? seen.get(item.id) : undefined)
+      if (expected && tag !== expected) throw stale()
       if (!old) {
         seen.set(item.id, tag)
         readPaths.set(item.path, item.id)
       }
       const shape = old?.file.shape ?? editor.getShape(item.id)
+      if (scope === 'lines') {
+        if (item.kind === 'folder') return { ref: item.id, kind: 'folder', expand: 'canvas_list({path})', etag: tag }
+        const key = JSON.stringify([item.id, tag, topic])
+        if (lastRead?.key !== key) {
+          const text = shape && (topic || item.kind === 'map' || shape.meta.workspaceMarkdown)
+            ? objectMarkdown(shape, item, topic) : item.text
+          if (!text && item.data) return { ref: item.id, kind: item.kind, etag: tag, expand: 'canvas_read({path,scope:"source"})' }
+          lastRead = { key, text, position: { line: 1, column: 0, index: 0 } }
+        }
+        return pageLines(lastRead.text, tag, offset, column, limit, lastRead.position)
+      }
       if (scope === 'markdown' || (topic && scope === 'content')) {
         if (!shape) throw Error('文档不存在')
         return pageText(objectMarkdown(shape, item, topic), {
@@ -471,7 +566,7 @@ export function createWorkspaceTools(
           markdown: item.kind === 'map'
             ? "read({path:ref,scope:'markdown',topic})"
             : "read({path:ref,scope:'markdown'})",
-          descriptionSource: shape?.meta.workspaceDescription
+          descriptionSource: (shape?.type === 'note' ? description : shape?.meta.workspaceDescription)
             ? 'custom'
             : 'auto',
           source: shape?.meta.sourceId || undefined,
@@ -574,7 +669,7 @@ export function createWorkspaceTools(
       )
     },
     create({
-      kind,
+      kind: requestedKind,
       name,
       folder,
       content,
@@ -591,8 +686,9 @@ export function createWorkspaceTools(
       sourceExpect?: string
     }) {
       return change(async () => {
-        if (kind !== 'note' && kind !== 'map' && kind !== 'file')
-          throw Error('请选择便签、Markdown 文档或思维导图')
+        // Older workspace clients used file to create an authored Markdown card.
+        const kind = requestedKind === 'file' ? 'note' : requestedKind
+        if (kind !== 'note' && kind !== 'map') throw Error('请选择便签或思维导图')
         if (typeof name !== 'string' || !name.trim() || name.includes('/'))
           throw Error('请输入文件名称，目录请用 folder')
         const filename = /\.md$/i.test(name) ? name : name + '.md'
@@ -602,61 +698,7 @@ export function createWorkspaceTools(
         const purpose = cleanDescription(description)
         if (!purpose || typeof content !== 'string')
           throw Error('请提供内容和一句描述')
-        const origin = source ? lookup(source) : undefined
-        if (source && !origin) throw Error('来源文件不存在，请重新查看目录')
-        if (origin?.kind === 'folder' || (sourceExpect && !origin))
-          throw Error('请选择具体来源文件')
-        const originHead = origin ? await head(origin.id) : undefined
-        if (origin) {
-          const expected = sourceExpect ?? seen.get(origin.id)
-          if (expected && expected !== etag(origin, originHead)) throw stale()
-        }
-        const rootTitle = name.replace(/\.md$/i, '')
-        if (!rootTitle.trim()) throw Error('请输入文件名称')
-        let topics: Topic[] | null = null
-        if (kind === 'map') {
-          // The filename supplies the root. Accept both a full outline and a list of branches.
-          topics = /^#\s+/.test(content.trim())
-            ? parseOutline(content)
-            : parseOutline(content, rootTitle)
-          topics[0].title = rootTitle
-        }
-        const layout = topics && layoutMindMap(topics)
-        const file = kind === 'file' ? markdownFileCard(filename, content) : null
-        const note = kind === 'note' ? noteDocumentParts(content) : null
-        return () => {
-          checkEditable(editor)
-          const id = createShapeId()
-          editor.run(() => {
-            const { parent } = destination(editor, path)
-            const position = freePosition(editor, parent)
-            editor.createShape({
-              id,
-              parentId: parent,
-              ...position,
-              type: file?.type ?? (topics ? 'mindmap' : 'note'),
-              meta: {
-                ...file?.meta,
-                ...note?.meta,
-                workspaceName: filename,
-                workspaceDescription: purpose,
-                createdAt: Date.now(),
-                ...(origin
-                  ? {
-                      sourceId: origin.id,
-                      sourceName: origin.name,
-                      sourceRevision: originHead?.revision,
-                    }
-                  : {}),
-              },
-              props:
-                topics && layout
-                  ? { topics, w: layout.w, h: layout.h }
-                  : file?.props ?? { w: 192, h: 140, ...note?.props },
-            })
-          })
-          return { ref: id, kind, name: filename }
-        }
+        return prepareFile(path, kind, content, purpose, source, sourceExpect)
       })
     },
     write({
@@ -667,6 +709,7 @@ export function createWorkspaceTools(
       expect,
       topic,
       format,
+      kind, source: sourcePath, sourceExpect,
     }: {
       path: string
       content?: string
@@ -674,28 +717,38 @@ export function createWorkspaceTools(
       from?: string
       expect?: string
       topic?: string
-      format?: 'markdown'
+      format?: 'markdown' | 'bullets'
+      kind?: 'note' | 'map'
+      source?: string
+      sourceExpect?: string
     }) {
+      const restores = new Map<string, number>()
       return change(async () => {
         const existing = lookup(path)
         path = existing?.path ?? path
         pathParts(path)
         if (!existing && !from && (expect || readPaths.has(path))) throw stale()
+        if (kind !== undefined && kind !== 'note' && kind !== 'map')
+          throw Error('kind 应为 note 或 map')
+        if (description !== undefined && typeof description !== 'string') throw Error('描述必须是文字')
+        if (!existing && !from && !topic && typeof content === 'string')
+          return prepareFile(path, kind ?? 'note', content, description === undefined ? undefined : cleanDescription(description), sourcePath, sourceExpect)
+        if (existing && kind && existing.kind !== kind) throw Error('文件已存在且类型不同')
+        if (from && (sourcePath !== undefined || sourceExpect !== undefined || kind))
+          throw Error('复制或恢复请单独使用 from')
         if (existing) await check(path, expect)
-        if (topic || format === 'markdown') {
-          if (!existing || from || typeof content !== 'string' || description !== undefined)
+        if (topic || format === 'markdown' || format === 'bullets') {
+          if (!existing || from || typeof content !== 'string' || description !== undefined || sourcePath || sourceExpect)
             throw Error('请指定已有文档及其 Markdown 正文')
           return () => {
-            writeObjectMarkdown(editor, existing, content, topic)
+            writeObjectMarkdown(editor, existing, content, topic, format === 'bullets')
             return { ref: existing.id, topic }
           }
         }
-        if (description !== undefined && typeof description !== 'string')
-          throw Error('描述必须是文字')
-        const metadata =
-          description === undefined
-            ? {}
-            : { workspaceDescription: cleanDescription(description) }
+        const metadata = {
+          ...await fileSource(sourcePath, sourceExpect),
+          ...(description === undefined ? {} : { workspaceDescription: cleanDescription(description) }),
+        }
         if (
           !from &&
           typeof content !== 'string' &&
@@ -769,15 +822,20 @@ export function createWorkspaceTools(
                 (id === value.shape.id && value.shape.parentId === parent)
                   ? {}
                   : freePosition(editor, parent)
+              if (match && id === value.shape.id) restores.set(id, Number(match[2]))
+              const note = value.shape.type === 'note' && description !== undefined
+                ? noteDocumentParts(value.entry.text, cleanDescription(description)) : undefined
               applyFile(editor, id, {
                 ...value,
                 shape: {
                   ...value.shape,
+                  props: { ...value.shape.props, ...note?.props },
                   ...position,
                   parentId: parent,
                   meta: {
                     ...value.shape.meta,
                     ...metadata,
+                    ...note?.meta,
                     workspaceName: name,
                   },
                 },
@@ -792,6 +850,7 @@ export function createWorkspaceTools(
                     path === value.entry.path &&
                     !editor.getShape(child.shape.id)
                   const childId = restored ? child.shape.id : createShapeId()
+                  if (restored && match) restores.set(childId, Number(match[2]))
                   const parentId = parents.get(child.shape.parentId) ?? id
                   applyFile(editor, childId, {
                     ...child,
@@ -801,7 +860,9 @@ export function createWorkspaceTools(
                 }
               }
             } else if (existing) {
-              if (content !== undefined) editEntry(editor, existing, content)
+              if (editor.getShape(id)?.type === 'note' && (description !== undefined || content !== undefined)) {
+                editEntry(editor, existing, content ?? existing.text, description === undefined ? undefined : cleanDescription(description))
+              } else if (content !== undefined) editEntry(editor, existing, content)
               editor.updateShape({
                 id,
                 type: editor.getShape(id)!.type,
@@ -810,32 +871,24 @@ export function createWorkspaceTools(
                   ...metadata,
                 },
               })
-            } else {
-              const note = noteDocumentParts(content!)
-              editor.createShape({
-                id,
-                type: 'note',
-                parentId: parent,
-                ...freePosition(editor, parent),
-                meta: { ...note.meta, workspaceName: name, ...metadata },
-                props: { ...note.props, w: 192, h: 140 },
-              })
             }
           })
           return { ref: id }
         }
-      })
+      }, restores)
     },
     edit({
       path,
       old,
       new: replacement,
+      edits,
       replaceAll = false,
       expect,
     }: {
       path: string
-      old: string
-      new: string
+      old?: string
+      new?: string
+      edits?: { oldText: string; newText: string }[]
       replaceAll?: boolean
       expect?: string
     }) {
@@ -843,21 +896,37 @@ export function createWorkspaceTools(
         const item = await check(path, expect)
         if (item.kind !== 'map' && !usesTextContent(item, editor.getShape(item.id)!))
           throw Error('请选择文字文件')
-        if (
-          !old ||
-          !item.text.includes(old) ||
-          (!replaceAll && item.text.indexOf(old) !== item.text.lastIndexOf(old))
-        )
-          throw Error('原文未唯一匹配')
+        if (edits && (old !== undefined || replacement !== undefined || replaceAll))
+          throw Error('请使用 edits 或单段 old/new 中的一种')
+        const blocks = edits ?? [{ oldText: old, newText: replacement }]
+        if (!blocks.length) throw Error('请至少提供一处修改')
+        const original = item.text
+        const spans: { start: number; end: number; text: string }[] = []
+        for (const { oldText, newText } of blocks) {
+          if (typeof oldText !== 'string' || !oldText || typeof newText !== 'string')
+            throw Error('修改需要非空原文和替换文字')
+          let start = original.indexOf(oldText)
+          if (start < 0) throw Error('未找到指定原文，请重新读取')
+          if (!replaceAll && start !== original.lastIndexOf(oldText))
+            throw Error('原文匹配多处，请补充上下文')
+          do {
+            const end = start + oldText.length
+            spans.push({ start, end, text: newText })
+            start = replaceAll ? original.indexOf(oldText, end) : -1
+          } while (start >= 0)
+        }
+        spans.sort((a, b) => a.start - b.start)
+        const pieces: string[] = []
+        let end = 0
+        for (const span of spans) {
+          if (span.start < end) throw Error('修改范围重叠，请合并为一处修改')
+          pieces.push(original.slice(end, span.start), span.text)
+          end = span.end
+        }
+        pieces.push(original.slice(end))
         return () => {
-          editEntry(
-            editor,
-            item,
-            replaceAll
-              ? item.text.split(old).join(replacement)
-              : item.text.replace(old, () => replacement),
-          )
-          return { ref: item.id }
+          editEntry(editor, item, pieces.join(''))
+          return { ref: item.id, replacements: spans.length }
         }
       })
     },

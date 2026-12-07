@@ -1,7 +1,7 @@
 import { branchIds, type Topic } from './canvas/canvas-mind-map'
 import { createShapeId } from './canvas/canvas-geometry.mjs'
 
-export function outlineText(topics: Topic[], rootId?: string) {
+export function outlineText(topics: Topic[], rootId?: string, bullets = false) {
   const root = topics.find((t) => (rootId ? t.id === rootId : !t.parent))
   if (!root) throw Error('主题已移除')
   const children = Map.groupBy(topics, (t) => t.parent)
@@ -9,8 +9,8 @@ export function outlineText(topics: Topic[], rootId?: string) {
   const stack = [{ topic: root, depth: 0 }]
   while (stack.length) {
     const { topic, depth } = stack.pop()!
-    lines.push((depth ? '  '.repeat(depth - 1) + '- ' : '# ') + topic.title)
-    if (topic.body) {
+    lines.push((bullets ? '  '.repeat(depth) + '- ' : depth ? '  '.repeat(depth - 1) + '- ' : '# ') + topic.title)
+    if (topic.body && !bullets) {
       for (const line of topic.body.split('\n'))
         lines.push('  '.repeat(depth) + '> ' + line)
     }
@@ -26,11 +26,26 @@ export function replaceBranchMarkdown(
   topics: Topic[],
   rootId: string,
   markdown: string,
+  bullets = false,
 ) {
   const root = topics.find((t) => t.id === rootId)
   if (!root) throw Error('主题已移除')
   const lines = markdown.replace(/\r\n?/g, '\n').trim().split('\n')
-  const title = lines.shift()!.trim().replace(/^#\s+/, '')
+  if (bullets) {
+    // The selected branch always retains its root, even when the user clears its title.
+    if (!lines[0].trim() || /^[-*+]\s*$/.test(lines[0])) lines[0] = '- ' + root.title
+    const rows = lines.filter(line => line.trim() && !/^\s*[-*+]\s*$/.test(line))
+    let lastDepth = 0
+    lines.length = 0
+    for (const [i, row] of rows.entries()) {
+      const match = /^(\s*)(?:[-*+]\s+)?(.*)$/.exec(row)!
+      const title = match[2].trim()
+      const depth = i ? Math.max(1, Math.min(lastDepth + 1, Math.floor(match[1].replace(/\t/g, '  ').length / 2))) : 0
+      lines.push(i ? '  '.repeat(depth - 1) + '- ' + title : '# ' + title)
+      lastDepth = depth
+    }
+  }
+  const title = (lines.shift() || '').trim().replace(/^#\s+/, '')
   if (!title) throw Error('文档需要一个标题')
   const parsed = [{ title, depth: 0, lines: [] as string[] }]
   let headingDepth = 0
@@ -103,7 +118,7 @@ export function replaceBranchMarkdown(
       id,
       parent,
       title: row.title,
-      body: row.lines.join('\n').replace(/^\n+|\n+$/g, ''),
+      body: bullets ? prior?.body : row.lines.join('\n').replace(/^\n+|\n+$/g, ''),
     }
   })
   // Keep the root in its existing sibling slot even if descendants precede it in storage.

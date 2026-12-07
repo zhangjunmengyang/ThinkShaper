@@ -12,8 +12,8 @@ export function LocalAgentPanel({
   return (
     <section className="local-agent-panel" aria-label="本机 Agent">
       <div className="local-agent-heading">
-        <strong>在本机 Agent 中继续</strong>
-        <button className="icon small" onClick={close} title="返回画布对话">
+        <strong>连接外部终端</strong>
+        <button className="icon small" onClick={close} title="收起外部终端">
           <ChevronLeft />
         </button>
       </div>

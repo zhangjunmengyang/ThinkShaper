@@ -24,7 +24,7 @@ test('原生 Pi 会话先获得目录，再从指定资料生成可追溯的画�
   )
   const calls = []
   const workspace = Object.fromEntries(
-    ['list', 'read', 'create', 'write', 'edit', 'move', 'delete'].map(
+    ['list', 'read', 'write', 'edit', 'move', 'delete'].map(
       (method) => [
         method,
         async (args) => {
@@ -50,22 +50,48 @@ test('原生 Pi 会话先获得目录，再从指定资料生成可追溯的画�
     expect(directory.content).not.toContain('找不到导出')
     expect(session.systemPrompt).toContain('canvas_read')
     expect(session.getActiveToolNames().sort()).toEqual(
-      Object.keys(workspace)
-        .map((n) => 'canvas_' + n)
-        .sort(),
+      [...Object.keys(workspace).map(n => 'canvas_' + n), 'canvas_extract', 'skill_list', 'skill_read'].sort(),
     )
     const tools = new Map(
       session.agent.state.tools.map((tool) => [tool.name, tool]),
     )
-    const invoke = async (name, args) =>
-      JSON.parse(
-        (
-          await tools
-            .get('canvas_' + name)
-            .execute('qa', args, new AbortController().signal)
-        ).content[0].text,
-      )
-    const metadata = await invoke('read', { path: sourcePath })
+    expect((await tools.get('skill_list').execute('qa', {match:'多模态'})).content[0].text).toContain('anything2knowledge')
+    expect((await tools.get('skill_read').execute('qa', {name:'anything2knowledge'})).content[0].text).toContain('canvas_extract')
+    const discover = async args => (await tools.get('skill_list').execute('qa', args)).content[0].text
+    expect(await discover({ match:'销售商务' })).toContain('sales-proposals')
+    expect(await discover({})).toContain('offset=12')
+    expect(await discover({ offset:12 })).toContain('anything2knowledge')
+    const sales = async file => (await tools.get('skill_read').execute('qa', {name:'sales-proposals',file})).content[0].text
+    expect(await sales('./')).toContain('references/')
+    expect(await sales('./references/')).toContain('06-CRM记录与销售预测.md')
+    expect(await sales('references/06-CRM记录与销售预测.md')).toContain('CRM')
+    const invokeText = async (name, args) =>
+      (await tools.get('canvas_' + name).execute('qa', args, new AbortController().signal)).content[0].text
+    const invoke = async (name, args) => JSON.parse(await invokeText(name, args))
+    expect(await invokeText('read', { path: sourcePath })).toContain('第一次打开时找不到导出')
+    const path = '笔记/下一轮.md'
+    const note = await invoke('write', { path, content: '初稿' })
+    expect(note.kind).toBe('note')
+    const longLine = '中文😀'.repeat(280)
+    const body = '# 首行\r\n\r\n> 摘要\r\n\r\n' + longLine + '\n尾行'
+    await invoke('write', { path, content: body })
+    expect(await invokeText('read', { path, offset: 6, limit: 1 })).toBe('尾行')
+    let restored = ''
+    let range = { path }
+    for (;;) {
+      const reply = await invokeText('read', range)
+      expect(Buffer.byteLength(reply)).toBeLessThanOrEqual(1400)
+      const next = reply.match(/\n\n\[续读 offset=(\d+)(?: column=(\d+))? expect="([^"]+)"\]$/)
+      if (!next) { restored += reply; break }
+      restored += reply.slice(0, next.index)
+      range = { path, offset: Number(next[1]), column: Number(next[2] || 0), expect: next[3] }
+    }
+    expect(restored).toBe(body)
+    await expect(invoke('edit', { path, edits: [
+      { oldText: '尾行', newText: '尾声' }, { oldText: '不存在', newText: '新增' },
+    ] })).rejects.toThrow('未找到')
+    expect(await invokeText('read', { path, offset: 6 })).toBe('尾行')
+    const metadata = await invoke('read', { path: sourcePath, scope: 'metadata' })
     expect(metadata.content).toBeUndefined()
     expect(metadata.description).toBe('关于首次上手的访谈')
     const original = await invoke('read', {
@@ -76,15 +102,14 @@ test('原生 Pi 会话先获得目录，再从指定资料生成可追溯的画�
     expect(original.content).toContain('找不到导出')
     const args = {
       kind: 'map',
-      name: '上手问题',
-      folder: '访谈整理',
+      path: '访谈整理/上手问题.md',
       description: '首次上手时的障碍与改进',
       source: metadata.ref,
       sourceExpect: original.etag,
       content: '# 上手问题\n- 导出入口\n  - 放进右侧工具栏',
     }
-    const map = await invoke('create', args)
-    const info = await invoke('read', { path: map.ref })
+    const map = await invoke('write', args)
+    const info = await invoke('read', { path: map.ref, scope: 'metadata' })
     expect(info).toMatchObject({
       name: '上手问题.md',
       path: '访谈整理/上手问题.md',
@@ -98,18 +123,17 @@ test('原生 Pi 会话先获得目录，再从指定资料生成可追溯的画�
     await expect(page.getByRole('tree', { name: '上手问题' })).toHaveCount(1)
     const branches = await invoke('read', { path: map.ref, scope: 'outline' })
     expect(branches.items.map((item) => item.title)).toEqual(['导出入口'])
-    await expect(invoke('create', args)).rejects.toThrow('同名')
+    await expect(invoke('write', { ...args, kind: 'note' })).rejects.toThrow('类型不同')
     await expect(
-      invoke('create', { ...args, name: '错误来源', source: '无此文件' }),
+      invoke('write', { ...args, path: '错误来源.md', source: '无此文件' }),
     ).rejects.toThrow('来源文件不存在')
     await invoke('edit', {
       path: metadata.ref,
-      old: '找不到导出',
-      new: '已经找到导出',
+      edits: [{ oldText: '找不到导出', newText: '已经找到导出' }, { oldText: '使用者', newText: '参与者' }],
       expect: original.etag,
     })
     await expect(
-      invoke('create', { ...args, name: '陈旧引用' }),
+      invoke('write', { ...args, path: '陈旧引用.md' }),
     ).rejects.toThrow('重新读取')
     const cited = await invoke('read', {
       path: info.source,
@@ -169,7 +193,8 @@ test('本机订阅入口仅在 Mac 显示，两个客户端通过 MCP 读写和�
     await page.addInitScript((key) => (window.thinkshaperDesktopKey = key), key)
     await page.goto(origin)
     await page.getByRole('tree', { name: '体验设计' }).waitFor()
-    await page.getByTitle('在本机 Agent 中继续').click()
+    await page.locator('.board-title').click()
+    await page.getByRole('button',{name:'连接外部终端'}).click()
     for (const name of ['Codex', 'Claude Code']) {
       await page.locator('.local-agent-row').filter({ hasText: name }).click()
       const field = page.getByLabel('本机启动命令')
@@ -183,7 +208,7 @@ test('本机订阅入口仅在 Mac 显示，两个客户端通过 MCP 读写和�
       const client = new Client({ name: 'canvas-test', version: '1' })
       try {
         await client.connect(new StreamableHTTPClientTransport(endpoint))
-        expect((await client.listTools()).tools).toHaveLength(7)
+        expect((await client.listTools()).tools).toHaveLength(6)
         const result = await client.callTool({
           name: 'canvas_list',
           arguments: {},
@@ -192,10 +217,10 @@ test('本机订阅入口仅在 Mac 显示，两个客户端通过 MCP 读写和�
           1400,
         )
         const created = await client.callTool({
-          name: 'canvas_create',
+          name: 'canvas_write',
           arguments: {
             kind: 'map',
-            name: name + ' 的导图',
+            path: name + ' 的导图.md',
             description: '终端验收',
             content: '- 目录\n  - 正文',
           },

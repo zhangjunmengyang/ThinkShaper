@@ -8,3 +8,6 @@ release/
 *.log
 test-results/
 playwright-report/
+
+*.tsbuildinfo
+__pycache__/

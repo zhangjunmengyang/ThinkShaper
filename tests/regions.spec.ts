@@ -102,3 +102,65 @@ test('区域工具下从导图主题按下可以直接移动导图', async ({ pa
   }).toBeLessThan(1.5)
   await expect(page.locator('[data-region-title]')).toHaveCount(0)
 })
+
+test('三层区域可在画布创建、整组移动，并按同一目录重新打开', async ({page}) => {
+  await page.goto('/')
+  await page.getByRole('tree', {name:'体验设计'}).waitFor()
+  await page.locator('.board-title').click()
+  await page.getByRole('button', {name:'新建空白画布'}).click()
+  await page.getByLabel('画布名称').fill('多级区域')
+  await page.getByRole('button',{name:'创建画布',exact:true}).click()
+  await expect(page.locator('.board-title')).toContainText('多级区域')
+  const rail = page.getByRole('navigation',{name:'画布工具'})
+  const region = rail.getByRole('button',{name:'区域',exact:true})
+  await region.click()
+  await drag(page, 540, 210, 690, 480)
+  await region.click()
+  await drag(page, 620, 290, 510, 320)
+  const placeTool = async (name: string, x: number, y: number) => {
+    const b = (await rail.getByRole('button',{name,exact:true}).boundingBox())!
+    const fromX = b.x + b.width/2, fromY = b.y + b.height/2
+    await drag(page, fromX, fromY, x - fromX, y - fromY)
+  }
+  await placeTool('区域',880,450)
+  const titles = page.locator('[data-region-title]')
+  await expect(titles).toHaveCount(3)
+  await placeTool('便签',880,450)
+  await page.locator('textarea.excalidraw-wysiwyg').fill('访谈摘录')
+  await page.keyboard.press('Escape')
+  const paths = () => page.evaluate(async () => (await (window as any).thinkshaper.workspace().list()).items.map((e: any) => e.path))
+  const path = '区域/区域/区域/访谈摘录.md'
+  await expect.poll(paths).toContain(path)
+
+  const labels = await titles.evaluateAll(els => els.map(el => {
+    const r = el.getBoundingClientRect()
+    return {id:el.getAttribute('data-region-title'), x:r.x+r.width/2, y:r.y+r.height/2}
+  }).sort((a,b) => a.y-b.y))
+  await drag(page, labels[0].x, labels[0].y, 55, 36)
+  for (const label of labels) {
+    const el = page.locator('[data-region-title="'+label.id+'"]')
+    await expect.poll(async () => { const b = (await el.boundingBox())!; return b.x+b.width/2 }).toBeCloseTo(label.x+55,0)
+  }
+  // A grab near the right edge of the moved paper would hit bare region at
+  // the original position. This also checks that the leaf follows its ancestors.
+  await page.mouse.click(1010,488)
+  await expect(page.getByRole('group',{name:'选中对象'})).toContainText('便签')
+  await expect.poll(paths).toContain(path)
+  await page.reload()
+  await expect(titles).toHaveCount(3)
+  await expect.poll(paths).toContain(path)
+  const innerTitle = page.locator('[data-region-title="'+labels[2].id+'"]')
+  async function moveInner(dx:number, dy:number) {
+    const b = (await innerTitle.boundingBox())!
+    await drag(page, b.x+b.width/2, b.y+b.height/2, dx, dy)
+  }
+  await moveInner(0, -240)
+  await expect.poll(async () => (await paths()).find((p:string) => p.endsWith('/访谈摘录.md'))?.split('/').length).toBe(2)
+  await moveInner(0, 240)
+  await expect.poll(paths).toContain(path)
+  await page.getByRole('navigation',{name:'工作区导航'}).getByRole('button',{name:'画布文件夹'}).click()
+  const folder = page.locator('.file-tree-page')
+  for (let depth=0; depth<3; depth++) await folder.getByRole('button',{name:'区域',exact:true}).nth(depth).click()
+  await folder.getByRole('button',{name:'访谈摘录.md',exact:true}).click()
+  await expect(page.getByRole('dialog').getByRole('textbox',{name:'便签标题'})).toHaveText('访谈摘录')
+})
