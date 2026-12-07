@@ -5,6 +5,7 @@ import type { Editor } from './canvas-engine'
 import type { Drop } from './mind-map-drop'
 import { FileText } from 'lucide-react'
 import { isCanvasCard, scenePlanes } from './scene-planes.mjs'
+import { useTopicMarquee } from './use-topic-marquee'
 import { CanvasMindMap } from './CanvasMindMap'
 
 export function MindMapLayer({
@@ -17,25 +18,22 @@ export function MindMapLayer({
   const host = scenePlanes(
     editor.getContainer().querySelector('.excalidraw'),
   ) as HTMLDivElement
+  const marquee = useTopicMarquee(editor)
   const order = useRef(new Map<string, number>())
   const [maps, setMaps] = useState<readonly ExcalidrawElement[]>([])
   const [hint, setHint] = useState<Drop | null>(null)
   const [interactive, setInteractive] = useState(false)
   useLayoutEffect(() => {
     let last: readonly ExcalidrawElement[] | null = null
+    let lastCamera = ''
     function sync() {
       const state = editor.api.getAppState(),
         zoom = state.zoom.value
-      host.style.setProperty(
-        '--scene-camera',
-        'translate(' +
-          state.scrollX * zoom +
-          'px,' +
-          state.scrollY * zoom +
-          'px) scale(' +
-          zoom +
-          ')',
-      )
+      const camera = `translate(${state.scrollX * zoom}px,${state.scrollY * zoom}px) scale(${zoom})`
+      if (camera !== lastCamera) {
+        lastCamera = camera
+        host.style.setProperty('--scene-camera', camera)
+      }
       setInteractive(
         state.activeTool.type === 'selection' && !state.viewModeEnabled,
       )
@@ -104,6 +102,13 @@ export function MindMapLayer({
               <CanvasMindMap
                 editor={editor}
                 element={element}
+                boxed={marquee.picks.get(
+                  element.id.startsWith('shape:')
+                    ? element.id
+                    : 'shape:' + element.id,
+                )}
+                clearBox={marquee.clear}
+                removeBox={marquee.remove}
                 onHint={setHint}
                 hint={
                   hint?.mapId ===

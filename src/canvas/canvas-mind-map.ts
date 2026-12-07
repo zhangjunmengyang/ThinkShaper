@@ -20,6 +20,8 @@ export type TopicBox = {
   count: number
   hidden: boolean
   lines: string[]
+  firstBaseline: number
+  lineHeight: number
   branch: number
 }
 export type MapLayout = {
@@ -95,8 +97,9 @@ export function moveTopics(
   return next
 }
 
+export const mindMapFont = 'system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
 let measure: CanvasRenderingContext2D | null
-const topicMetrics = new WeakMap<Topic, { root: boolean; w: number; h: number; lines: string[] }>()
+const topicMetrics = new WeakMap<Topic, Pick<TopicBox,'w'|'h'|'lines'|'firstBaseline'|'lineHeight'> & {root:boolean}>()
 function topicText(topic: Topic, root: boolean) {
   const cached = topicMetrics.get(topic)
   if (cached?.root === root) {
@@ -106,7 +109,7 @@ function topicText(topic: Topic, root: boolean) {
   measure ??= document.createElement('canvas').getContext('2d')
   const size = root ? 20 : 16
   if (measure) {
-    measure.font = `${root ? 600 : 500} ${size}px Geist, system-ui, sans-serif`
+    measure.font = `${root ? 600 : 500} ${size}px ${mindMapFont}`
   }
   const width = (text: string) => measure?.measureText(text).width ?? [...text].length * size
   const lines: string[] = []
@@ -121,11 +124,18 @@ function topicText(topic: Topic, root: boolean) {
     }
     lines.push(line)
   }
+  // Align the ink of the full block to the connector. WebKit and Chromium use
+  // different central SVG baselines when a CJK fallback font is selected.
+  const lineHeight = root ? 28 : 24
+  const ascent = measure?.measureText(lines[0] || '国').actualBoundingBoxAscent ?? size * .8
+  const descent = measure?.measureText(lines[lines.length - 1] || '国').actualBoundingBoxDescent ?? size * .15
+  const firstBaseline = (ascent - descent - (lines.length - 1) * lineHeight) / 2
   const metrics = {
+    lineHeight, firstBaseline,
     root,
     lines,
     w: Math.ceil(Math.max(root ? 100 : 58, ...lines.map(width)) + (root ? 40 : 28)),
-    h: lines.length * (root ? 28 : 24) + (root ? 18 : 10)
+    h: lines.length * lineHeight + (root ? 18 : 10)
   }
   topicMetrics.set(topic, metrics)
   return metrics
@@ -198,7 +208,7 @@ export function branchPath(x: number, y: number, endX: number, endY: number) {
 
 export const freshMindMaps = new WeakMap<Editor, string>()
 
-export function createMindMap(editor: Editor, title: string, point?: { x: number; y: number }) {
+export function createMindMap(editor: Editor, title: string, point?: { x: number; y: number }, reveal = true) {
   if (editor.getInstanceState().isReadonly) {
     return
   }
@@ -207,7 +217,7 @@ export function createMindMap(editor: Editor, title: string, point?: { x: number
   const { w, h } = layoutMindMap(topics)
   const viewport = editor.getViewportScreenBounds()
   const center = point ?? editor.getViewportPageBounds().center
-  if (editor.getZoomLevel() < 0.8) {
+  if (reveal && editor.getZoomLevel() < 0.8) {
     editor.setCamera({ x: viewport.w / 2 - center.x, y: viewport.h / 2 - center.y, z: 1 })
   }
   freshMindMaps.set(editor, id)

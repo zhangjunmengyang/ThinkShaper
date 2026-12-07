@@ -12,7 +12,10 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/fonts.mjs",
     "start": "vite preview --host 127.0.0.1",
-    "test": "playwright test"
+    "test": "playwright test",
+    "models:import-rightoo": "node integrations/pi/migrate-rightoo.mjs",
+    "test:pi": "npm --workspace @thinkshaper/pi test",
+    "build:mac": "bash mac/build.sh"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.0",
@@ -28,5 +31,8 @@
     "typescript": "~5.9.3",
     "vite": "8.3.6",
     "zod": "4.6.7"
-  }
+  },
+  "workspaces": [
+    "integrations/pi"
+  ]
 }

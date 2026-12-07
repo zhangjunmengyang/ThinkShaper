@@ -1,30 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Terminal,
   ArrowUp,
   ArrowUpRight,
   AtSign,
   MessagesSquare,
   Minus,
+  Square,
   FileText,
   Network,
   ChevronDown,
 } from 'lucide-react'
+import type { CanvasAgent } from './use-canvas-agent'
 import type { BoardSession, Message } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { entries } from './files'
 import { createWorkspaceTools } from './workspace-tools'
 import { addNote } from './canvas-commands'
+import type { LocalAgent } from './use-local-agent'
+import { LocalAgentPanel } from './LocalAgentPanel'
 export function Conversation({
   session,
   editor,
+  agent,
+  localAgent,
   onClose,
   onIntake,
 }: {
   session: BoardSession
   editor: Editor | null
+  localAgent: LocalAgent
+  agent: CanvasAgent
   onClose: () => void
   onIntake: () => void
 }) {
+  const [showLocal, setShowLocal] = useState(false)
   const draftKey = 'thinkshaper-draft:' + session.board.id
   const [draft, setDraft] = useState(
       () => sessionStorage.getItem(draftKey) || '',
@@ -49,9 +59,10 @@ export function Conversation({
   const history = session.board.messages
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' })
-  }, [history.length])
-  async function send(text = draft) {
-    if (!editor || !tools || !text.trim() || sending.current) return
+  }, [history.length, agent.answer])
+  async function send(text = draft, localOutline = false) {
+    if (!editor || !tools || !text.trim() || sending.current || agent.status)
+      return
     sending.current = true
     try {
       const value = text.trim(),
@@ -67,21 +78,7 @@ export function Conversation({
           false,
         )
         answer = '已作为便签放入画布。'
-      } else if (chosen) {
-        const result = await tools.read({ path: chosen.id })
-        answer =
-          chosen.name +
-          '\n' +
-          ('content' in result && result.content
-            ? result.content + (result.nextOffset !== null ? '…' : '')
-            : '可在画布文件夹中打开原件。')
-      } else if (/文件|资料清单/.test(value)) {
-        const result = await tools.list()
-        answer =
-          result.items.map((f) => '· ' + f.path).join('\n') +
-            (result.next ? '\n其余文件可在画布文件夹中展开。' : '') ||
-          '当前画布还是空的。'
-      } else if (/大纲|有哪些主题/.test(value)) {
+      } else if (localOutline) {
         const result = await tools.list({ kind: 'map' })
         const first = result.items[0]
         if (first) {
@@ -96,9 +93,14 @@ export function Conversation({
               ? outline.items.map((t) => '· ' + t.title).join('\n')
               : '')
         } else answer = '画布中还没有思维导图。'
-      } else
-        answer =
-          '这条问题已保存在当前画布。Pi 尚未接入，暂时可以读取引用文件、查看大纲，或将想法保存为便签。'
+      } else {
+        if (agent.send(value, chosen)) {
+          setDraft('')
+          setRefId('')
+          setRefs(false)
+        }
+        return
+      }
       const messages: Message[] = [
         ...session.board.messages,
         {
@@ -136,10 +138,28 @@ export function Conversation({
           </span>
           <strong>画布对话</strong>
         </div>
-        <button className="icon" title="收起对话" onClick={onClose}>
-          <Minus />
-        </button>
+        <div>
+          {window.thinkshaperDesktopKey && (
+            <button
+              className="icon"
+              aria-pressed={showLocal}
+              title="在本机 Agent 中继续"
+              onClick={() => {
+                setShowLocal(!showLocal)
+                if (!showLocal) void localAgent.refresh()
+              }}
+            >
+              <Terminal />
+            </button>
+          )}
+          <button className="icon" title="收起对话" onClick={onClose}>
+            <Minus />
+          </button>
+        </div>
       </header>
+      {showLocal && (
+        <LocalAgentPanel agent={localAgent} close={() => setShowLocal(false)} />
+      )}
       <div className="messages">
         {!history.length ? (
           <div className="chat-empty">
@@ -150,7 +170,7 @@ export function Conversation({
             <p>引用一份资料，或从当前大纲开始。</p>
             <button
               disabled={!editor}
-              onClick={() => send('画布里有哪些主题？')}
+              onClick={() => send('画布里有哪些主题？', true)}
             >
               <Network size={14} />
               查看当前大纲
@@ -165,10 +185,23 @@ export function Conversation({
         ) : (
           history.map((m, i) => (
             <div className={'message ' + m.role} key={i}>
-              {m.role === 'assistant' && <span>画布助手 · 本地</span>}
+              {m.role === 'assistant' && (
+                <span>{m.model || '画布助手 · 本地'}</span>
+              )}
               <p>{m.text}</p>
             </div>
           ))
+        )}
+        {agent.status && (
+          <div className="message assistant" role="status">
+            <span>{agent.status}</span>
+            {agent.answer && <p>{agent.answer}</p>}
+          </div>
+        )}
+        {agent.error && (
+          <p className="chat-error" role="alert">
+            {agent.error}
+          </p>
         )}
         <div ref={bottom} />
       </div>
@@ -208,17 +241,38 @@ export function Conversation({
             title="切换对话或便签"
             onClick={() => setMode(mode === 'chat' ? 'notes' : 'chat')}
           >
-            {mode === 'chat' ? '本地预览' : '写便签'}
+            {mode === 'chat' ? '对话' : '写便签'}
             <ChevronDown size={11} />
           </button>
-          <button
-            className="send"
-            title="发送"
-            disabled={!editor || !draft.trim()}
-            onClick={() => send()}
-          >
-            <ArrowUp size={17} />
-          </button>
+          {mode === 'chat' && agent.models.length > 0 && (
+            <select
+              className="chat-model"
+              aria-label="对话模型"
+              value={agent.selected}
+              disabled={!!agent.status}
+              onChange={(e) => agent.choose(e.target.value)}
+            >
+              {agent.models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {agent.status ? (
+            <button className="send" title="停止回复" onClick={agent.cancel}>
+              <Square size={13} />
+            </button>
+          ) : (
+            <button
+              className="send"
+              title="发送"
+              disabled={!editor || !draft.trim()}
+              onClick={() => send()}
+            >
+              <ArrowUp size={17} />
+            </button>
+          )}
         </div>
         {refs && (
           <div className="ref-menu floating">

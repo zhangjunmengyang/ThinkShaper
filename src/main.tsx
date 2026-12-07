@@ -10,4 +10,5 @@ Object.assign(window, {
     document.baseURI,
   ).href,
 })
+if (window.thinkshaperDesktopKey) document.documentElement.dataset.desktop = 'mac'
 createRoot(document.getElementById('root')!).render(<App />)

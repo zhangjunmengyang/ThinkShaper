@@ -7,9 +7,10 @@ import {
 } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { createShapeId, toRichText } from './canvas/canvas-engine'
-import type { Topic } from './canvas/canvas-mind-map'
+import { layoutMindMap, type Topic } from './canvas/canvas-mind-map'
 import {
   entries,
+  parseOutline,
   editEntry,
   projectEntries,
   cleanDescription,
@@ -124,6 +125,9 @@ export function applyFile(editor: Editor, id: string, file?: StoredFile) {
       meta: {
         ...shape.meta,
         workspaceDescription: shape.meta.workspaceDescription || '',
+        sourceId: shape.meta.sourceId ?? '',
+        sourceName: shape.meta.sourceName ?? '',
+        sourceRevision: shape.meta.sourceRevision ?? null,
       },
       id,
       parentId: parent,
@@ -371,7 +375,7 @@ export function createWorkspaceTools(
       offset?: number
       limit?: number
       expect?: string
-      scope?: 'outline' | 'source' | 'metadata'
+      scope?: 'outline' | 'source' | 'metadata' | 'content'
       topic?: string
       cursor?: string
     }) {
@@ -433,11 +437,12 @@ export function createWorkspaceTools(
                 ? "read({path:ref,scope:'outline'})"
                 : item.data && !item.text
                   ? "read({path:ref,scope:'source'})"
-                  : 'read({path:ref})',
+                  : "read({path:ref,scope:'content'})",
           descriptionSource: shape?.meta.workspaceDescription
             ? 'custom'
             : 'auto',
           source: shape?.meta.sourceId || undefined,
+          sourceRevision: shape?.meta.sourceRevision ?? undefined,
           sourceName:
             shape?.meta.sourceName ||
             (shape?.meta.attachment as { name?: string } | undefined)?.name ||
@@ -457,6 +462,12 @@ export function createWorkspaceTools(
               limit,
             )
       }
+      if (scope === 'outline' && item.kind !== 'map')
+        throw Error('此文件没有导图分支')
+      if (scope === 'source' && !item.data)
+        throw Error(
+          '此文件没有二进制原件，可按 metadata 中的来源引用读取原始资料',
+        )
       if (item.kind === 'folder')
         return pageText(
           '',
@@ -485,6 +496,7 @@ export function createWorkspaceTools(
             })),
           {
             view: 'outline',
+            sourceRevision: shape?.meta.sourceRevision ?? undefined,
             source: shape?.meta.sourceId
               ? short(String(shape.meta.sourceId), 64)
               : undefined,
@@ -512,6 +524,7 @@ export function createWorkspaceTools(
           kind: item.kind,
           etag: tag,
           by: short(m?.actor || '你', 20),
+          sourceRevision: shape?.meta.sourceRevision ?? undefined,
           source: shape?.meta.sourceId
             ? short(String(shape.meta.sourceId), 64)
             : undefined,
@@ -526,6 +539,88 @@ export function createWorkspaceTools(
         offset,
         limit,
       )
+    },
+    create({
+      kind,
+      name,
+      folder,
+      content,
+      description,
+      source,
+      sourceExpect,
+    }: {
+      kind: 'note' | 'map'
+      name: string
+      folder?: string
+      content: string
+      description: string
+      source?: string
+      sourceExpect?: string
+    }) {
+      return change(async () => {
+        if (kind !== 'note' && kind !== 'map')
+          throw Error('请选择便签或思维导图')
+        if (typeof name !== 'string' || !name.trim() || name.includes('/'))
+          throw Error('请输入文件名称，目录请用 folder')
+        const filename = /\.md$/i.test(name) ? name : name + '.md'
+        const path = folder ? folder + '/' + filename : filename
+        pathParts(path)
+        if (lookup(path)) throw Error('同名文件已存在，请换一个名称')
+        const purpose = cleanDescription(description)
+        if (!purpose || typeof content !== 'string')
+          throw Error('请提供内容和一句描述')
+        const origin = source ? lookup(source) : undefined
+        if (source && !origin) throw Error('来源文件不存在，请重新查看目录')
+        if (origin?.kind === 'folder' || (sourceExpect && !origin))
+          throw Error('请选择具体来源文件')
+        const originHead = origin ? await head(origin.id) : undefined
+        if (origin) {
+          const expected = sourceExpect ?? seen.get(origin.id)
+          if (expected && expected !== etag(origin, originHead)) throw stale()
+        }
+        const rootTitle = name.replace(/\.md$/i, '')
+        if (!rootTitle.trim()) throw Error('请输入文件名称')
+        let topics: Topic[] | null = null
+        if (kind === 'map') {
+          // The filename supplies the root. Accept both a full outline and a list of branches.
+          topics = /^#\s+/.test(content.trim())
+            ? parseOutline(content)
+            : parseOutline(content, rootTitle)
+          topics[0].title = rootTitle
+        }
+        const layout = topics && layoutMindMap(topics)
+        return () => {
+          checkEditable(editor)
+          const id = createShapeId()
+          editor.run(() => {
+            const { parent } = destination(editor, path)
+            const position = freePosition(editor, parent)
+            editor.createShape({
+              id,
+              parentId: parent,
+              ...position,
+              type: topics ? 'mindmap' : 'note',
+              meta: {
+                workspaceName: filename,
+                workspaceDescription: purpose,
+                createdAt: Date.now(),
+                ...(origin
+                  ? {
+                      sourceId: origin.id,
+                      sourceName: origin.name,
+                      sourceRevision: originHead?.revision,
+                    }
+                  : {}),
+              },
+              props:
+                topics && layout
+                  ? { topics, w: layout.w, h: layout.h }
+                  : { w: 192, h: 140, richText: toRichText(content) },
+            })
+          })
+          return { ref: id, kind, name: filename }
+        }
+      })
     },
     write({
       path,

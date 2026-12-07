@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { unzipSync, strFromU8 } from 'fflate'
 import { expect, test } from '@playwright/test'
 import { bytes, pageRows, pageText, toolReplyBytes } from '../src/tool-budget'
 
@@ -171,7 +170,6 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
   await page.getByRole('button', { name: '创建画布', exact: true }).click()
   await expect(page.locator('.board-title')).toContainText('秋季访谈')
   await page.waitForFunction(() => !!(window as any).thinkshaper?.workspace)
-  await expect(page.getByText('已存到本机')).toBeVisible()
   const info = await page.evaluate(async () => {
     const fs = (window as any).thinkshaper.workspace('资料编辑')
     const board = await fs.read({ path: '.', scope: 'metadata' })
@@ -273,7 +271,7 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
   await expect(page.locator('.file-body')).toHaveText('原文资料')
 })
 
-test('附件描述和原件一起导出，重新导入后可单独读取', async ({ page }) => {
+test('文件视图可下载原件，刷新后仍可单独读取描述', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const payload = Buffer.from([1, 2, 3, 4, 5])
@@ -304,38 +302,16 @@ test('附件描述和原件一起导出，重新导入后可单独读取', async
       expect: folder.etag,
     })
   })
-  const exportAs = async (name: string) => {
-    await page.getByRole('button', { name: '导出', exact: true }).click()
-    const downloading = page.waitForEvent('download')
-    await page.getByRole('button', { name, exact: true }).click()
-    return readFile((await (await downloading).path())!)
-  }
-  const zip = unzipSync(await exportAs('画布文件夹 · ZIP'))
-  const index = JSON.parse(strFromU8(zip['.thinkshaper-index/canvas.json']))
-  expect(index.name).toBe('体验设计手记')
-  const rows = strFromU8(zip['.thinkshaper-index/' + index.index])
-    .split('\n')
-    .map((s) => JSON.parse(s))
-  expect(rows).toContainEqual(
-    expect.objectContaining({
-      path: '会议.wav',
-      description: '第三轮访谈的原始录音',
-    }),
-  )
-  expect(rows).toContainEqual(
-    expect.objectContaining({
-      path: '.thinkshaper',
-      description: '项目本身的资料目录',
-    }),
-  )
-  expect(Buffer.from(zip['会议.wav'])).toEqual(payload)
-  const board = await exportAs('可编辑画布')
-  await page.locator('input[accept=".thinkshaper,.json"]').setInputFiles({
-    name: '副本.thinkshaper',
-    mimeType: 'application/json',
-    buffer: board,
-  })
-  await expect(page.getByText('画布已导入')).toBeVisible()
+  await page.getByRole('button', { name: '画布文件夹', exact: true }).click()
+  await page.getByPlaceholder('搜索文件').fill('会议.wav')
+  await page
+    .locator('.file-list')
+    .getByRole('button', { name: '会议.wav', exact: true })
+    .click()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载', exact: true }).click()
+  expect(await readFile((await (await downloading).path())!)).toEqual(payload)
+  await page.reload()
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const info = await page.evaluate(async () =>
     (window as any).thinkshaper

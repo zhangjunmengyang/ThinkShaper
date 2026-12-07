@@ -99,12 +99,53 @@ function paper(element, context, state) {
     clipFrames: false
   })
 }
-globalThis.__thinkshaperRender = { begin, paper }
+// Draw interaction chrome once above the composite scene. The original canvas
+// still handles native input beneath the interactive DOM topics.
+const foregrounds = new WeakMap()
+const visibleHandles = new WeakMap()
+function foreground(input) {
+  const host = input.closest('.excalidraw')
+  if (!host) return input
+  let canvas = foregrounds.get(input)
+  if (!canvas) {
+    canvas = document.createElement('canvas')
+    canvas.className = 'scene-interaction-overlay'
+    canvas.setAttribute('aria-hidden','true')
+    host.append(canvas)
+    foregrounds.set(input, canvas)
+  }
+  if (canvas.width !== input.width) canvas.width = input.width
+  if (canvas.height !== input.height) canvas.height = input.height
+  visibleHandles.delete(canvas)
+  return canvas
+}
+function handles(canvas, state, rects) {
+  visibleHandles.set(canvas, {rects, x:state.scrollX, y:state.scrollY, z:state.zoom.value})
+}
+export function overHandle(host, event) {
+  const canvas = host.querySelector('.scene-interaction-overlay')
+  const handles = visibleHandles.get(canvas)
+  if (!handles) return false
+  const bounds = canvas.getBoundingClientRect()
+  const x = (event.clientX-bounds.left)/handles.z-handles.x
+  const y = (event.clientY-bounds.top)/handles.z-handles.y
+  const tolerance = 2/handles.z
+  return Object.values(handles.rects).some(r => r && x >= r[0]-tolerance && x <= r[0]+r[2]+tolerance && y >= r[1]-tolerance && y <= r[1]+r[3]+tolerance)
+}
+globalThis.__thinkshaperRender = { begin, paper, foreground, handles }
 
 // The native interaction canvas receives gestures over ink covering a DOM card.
 export function routeOccludedPointer(host, event) {
   const world = event.target.closest?.('.map-world')
-  if (!world || !['pointerdown', 'dblclick', 'contextmenu'].includes(event.type)) return
+  if (!world) return
+  const forward = () => {
+    const target = host.querySelector('canvas.interactive')
+    if (!target) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.type !== 'click') target.dispatchEvent(new event.constructor(event.type, event))
+  }
+  if (event.type === 'pointerdown' && overHandle(host, event)) return forward()
   for (const canvas of host.querySelectorAll('canvas[data-scene-plane]')) {
     if (Number(canvas.dataset.scenePlane) <= Number(world.style.zIndex)) continue
     const bounds = canvas.getBoundingClientRect()
@@ -112,11 +153,6 @@ export function routeOccludedPointer(host, event) {
     const y = Math.floor(((event.clientY - bounds.top) * canvas.height) / bounds.height)
     if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) continue
     if (canvas.getContext('2d').getImageData(x, y, 1, 1).data[3] < 36) continue
-    const target = host.querySelector('canvas.interactive')
-    if (!target) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    target.dispatchEvent(new event.constructor(event.type, event))
-    return
+    return forward()
   }
 }

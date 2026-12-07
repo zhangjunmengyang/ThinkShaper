@@ -83,6 +83,7 @@ export function CanvasPaperMaterial({
       }
     })
     const release = (): void => {
+      if (!lastDragged) return
       lastDragged = ''
       lift.target(new Set(), performance.now(), reduced.matches)
       schedule()

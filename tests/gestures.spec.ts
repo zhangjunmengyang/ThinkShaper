@@ -45,8 +45,8 @@ test('吸附排序、跨导图移动整支、一次撤销', async ({ page }) => 
   await page.mouse.click(950, 700, { button: 'right' })
   await page.getByRole('menuitem', { name: '新建思维导图' }).click()
   await page.getByLabel('主题名称').fill('接收导图')
-  await page.getByRole('button', { name: '导出', exact: true }).click()
-  await page.getByRole('button', { name: '导出', exact: true }).click()
+  await page.getByLabel('主题名称').press('Enter')
+  await page.keyboard.press('Escape')
   await drag('交互节奏', '接收导图', 'inside')
   await expect(
     page
@@ -58,7 +58,8 @@ test('吸附排序、跨导图移动整支、一次撤销', async ({ page }) => 
       .getByRole('tree', { name: '体验设计' })
       .getByRole('treeitem', { name: '交互节奏' }),
   ).toHaveCount(0)
-  await page.getByRole('button', { name: '撤销', exact: true }).click()
+  await page.locator('.excalidraw').focus()
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(
     page
       .getByRole('tree', { name: '体验设计' })
@@ -102,4 +103,159 @@ test('只看画布不触发保存，正在编辑的主题刷新后可恢复', as
   await expect(
     page.getByRole('tree', { name: '刷新前的最后一笔' }),
   ).toBeVisible()
+})
+
+test('从导图内部留白框选多个子节点，批量删除后一次撤销', async ({ page }) => {
+  await page.goto('/')
+  const node = (name: string) =>
+    page.getByRole('treeitem', { name, exact: true })
+  const drag = async () => {
+    await node('反馈细节').locator('rect').first().hover()
+    const a = (await node('空间布局').locator('rect').first().boundingBox())!
+    const b = (await node('反馈细节').locator('rect').first().boundingBox())!
+    const start = {
+        x: Math.max(a.x + a.width, b.x + b.width) + 12,
+        y: a.y - 6,
+      },
+      end = {
+        x: Math.min(a.x + a.width, b.x + b.width) - 3,
+        y: b.y + b.height - 4,
+      }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 14 })
+    await page.mouse.up()
+    await expect(node('空间布局')).toHaveAttribute('aria-selected', 'true')
+    await expect(node('反馈细节')).toHaveAttribute('aria-selected', 'true')
+    await expect(node('交互节奏')).toHaveAttribute('aria-selected', 'false')
+  }
+  await drag()
+  await page.keyboard.press('Backspace')
+  await expect(node('空间布局')).toHaveCount(0)
+  await expect(node('反馈细节')).toHaveCount(0)
+  await expect(node('交互节奏')).toBeVisible()
+  await page.locator('.excalidraw').focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(node('空间布局')).toBeVisible()
+  await expect(node('反馈细节')).toBeVisible()
+  await node('反馈细节').locator('rect').first().waitFor()
+  await drag()
+  await node('空间布局').locator('rect').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除选中分支' }).click()
+  await expect(node('反馈细节')).toHaveCount(0)
+})
+
+test('拖出组件在落点创建，重叠的导图上仍可拖动缩放手柄', async ({ page }) => {
+  await page.goto('/')
+  const rail = page.getByRole('navigation', { name: '画布工具' })
+  const face = page
+    .getByRole('treeitem', { name: '体验设计', exact: true })
+    .locator('.mind-map-face')
+  await face.click({ trial: true })
+  const box = (await face.boundingBox())!
+  const zoom = parseInt(await page.getByTitle('恢复 100%').innerText()) / 100
+  const corner = { x: box.x + box.width * 0.25, y: box.y + box.height * 0.5 }
+  const center = { x: corner.x - 80 * zoom - 4, y: corner.y + 50 * zoom + 4 }
+  async function drop(name: string, x: number, y: number) {
+    const b = (await rail
+      .getByRole('button', { name, exact: true })
+      .boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x, y, { steps: 12 })
+    await expect(page.locator('.component-drag-preview')).toBeVisible()
+    await page.mouse.up()
+  }
+  await drop('矩形', center.x, center.y)
+  await expect(page.getByRole('group', { name: '选中对象' })).toBeVisible()
+  const overlay = page.locator('.scene-interaction-overlay')
+  const handle = () =>
+    overlay.evaluate((node: HTMLCanvasElement, p) => {
+      const r = node.getBoundingClientRect(),
+        scale = node.width / r.width
+      const x0 = Math.round((p.x - r.x - 8) * scale),
+        y0 = Math.round((p.y - r.y - 8) * scale)
+      const side = Math.round(16 * scale)
+      const ink = node.getContext('2d')!.getImageData(x0, y0, side, side).data
+      let x = 0,
+        y = 0,
+        n = 0
+      for (let i = 0; i < ink.length; i += 4) {
+        if (
+          ink[i + 3] > 240 &&
+          ink[i] > 245 &&
+          ink[i + 1] > 245 &&
+          ink[i + 2] > 245
+        ) {
+          x += (i / 4) % side
+          y += Math.floor(i / 4 / side)
+          n++
+        }
+      }
+      return n
+        ? { x: r.x + (x0 + x / n) / scale, y: r.y + (y0 + y / n) / scale }
+        : null
+    }, corner)
+  await expect.poll(handle).not.toBeNull()
+  const grab = (await handle())!
+  expect(
+    await page.evaluate(
+      (p) => !!document.elementFromPoint(p.x, p.y)?.closest('[data-mind-map]'),
+      grab,
+    ),
+  ).toBe(true)
+  await page.mouse.move(grab.x, grab.y)
+  await page.mouse.down()
+  await page.mouse.move(grab.x + 70, grab.y - 34, { steps: 10 })
+  await page.mouse.up()
+  await expect.poll(handle).toBeNull()
+  await expect(face).toHaveAttribute('class', /mind-map-face/)
+  const after = (await face.boundingBox())!
+  expect(Math.abs(after.x - box.x) + Math.abs(after.y - box.y)).toBeLessThan(2)
+  await drop('思维导图', 850, 210)
+  await page.getByLabel('主题名称').fill('拖放位置')
+  await page.locator('.board-title').click()
+  await expect
+    .poll(async () => {
+      const map = (await page
+        .getByRole('treeitem', { name: '拖放位置', exact: true })
+        .locator('.mind-map-face')
+        .boundingBox())!
+      return Math.max(
+        Math.abs(map.x + map.width / 2 - 850),
+        Math.abs(map.y + map.height / 2 - 210),
+      )
+    })
+    .toBeLessThan(3)
+})
+
+test('鼠标模式拖动空白平移，Shift 拖过节点边缘仍可框选', async ({ page }) => {
+  await page.goto('/')
+  const view = page.getByRole('group', { name: '视图控制' })
+  await view.getByRole('button', { name: '输入方式' }).click()
+  await page.getByRole('menuitemradio', { name: /鼠标/ }).click()
+  const leaf = page.getByRole('treeitem', { name: '反馈细节', exact: true })
+  const face = leaf.locator('.mind-map-face')
+  await face.click({ trial: true })
+  const before = (await face.boundingBox())!
+  await page.mouse.move(670, 110)
+  await page.mouse.down()
+  await page.mouse.move(703, 130, { steps: 9 })
+  await page.mouse.up()
+  const after = (await face.boundingBox())!
+  expect(Math.abs(after.x - before.x - 33)).toBeLessThan(2)
+  expect(Math.abs(after.y - before.y - 20)).toBeLessThan(2)
+  // Start beyond the folded-child badge and touch only the right end of the face.
+  await page.mouse.move(after.x + after.width + 40, after.y + after.height + 14)
+  await page.keyboard.down('Shift')
+  await page.mouse.down()
+  await page.mouse.move(after.x + after.width - 3, after.y + after.height / 2, {
+    steps: 9,
+  })
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await expect(leaf).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.getByRole('treeitem', { name: '空间布局', exact: true }),
+  ).toHaveAttribute('aria-selected', 'false')
 })

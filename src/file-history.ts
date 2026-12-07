@@ -70,7 +70,9 @@ function sameFile(a?: StoredFile, b?: StoredFile) {
     a.entry.text === b.entry.text &&
     a.entry.data === b.entry.data &&
     a.shape.props.color === b.shape.props.color &&
-    a.shape.meta.sourceId === b.shape.meta.sourceId
+    (a.shape.meta.sourceId || '') === (b.shape.meta.sourceId || '') &&
+    (a.shape.meta.sourceRevision ?? null) ===
+      (b.shape.meta.sourceRevision ?? null)
   )
 }
 export function fileChanges(

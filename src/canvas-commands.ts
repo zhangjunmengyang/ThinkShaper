@@ -59,6 +59,23 @@ export function addMap(
   })
   return id
 }
+export function canvasWorkArea(editor: Editor) {
+  const view = editor.getViewportScreenBounds()
+  const leftPanel = document
+    .querySelector('.conversation,.outline')
+    ?.getBoundingClientRect()
+  const tools = document.querySelector('.canvas-tools')?.getBoundingClientRect()
+  const nav = document.querySelector('.workspace-nav')?.getBoundingClientRect()
+  const left =
+    view.w > 720 ? (leftPanel?.right ?? nav?.right ?? view.x) + 16 : view.x + 16
+  const right = (tools?.left ?? view.maxX) - 12
+  return {
+    left,
+    right,
+    centerX: (left + right) / 2,
+    width: Math.max(1, right - left),
+  }
+}
 export function focusShapes(editor: Editor, ids?: string[]) {
   const boxes = (
     ids?.length ? ids : editor.getCurrentPageShapes().map((s) => s.id)
@@ -69,20 +86,19 @@ export function focusShapes(editor: Editor, ids?: string[]) {
     top = Math.min(...boxes.map((b) => b.y)),
     bottom = Math.max(...boxes.map((b) => b.maxY))
   const v = editor.getViewportScreenBounds(),
-    panel = document.querySelector('.conversation')?.getBoundingClientRect()
-  const inset = v.w > 720 ? (panel ? panel.right - v.x + 36 : 82) : 16
+    area = canvasWorkArea(editor)
   const z = Math.min(
     1.35,
     Math.max(
       0.1,
       Math.min(
-        (v.w - inset - 64) / Math.max(1, right - left),
+        (area.width - 32) / Math.max(1, right - left),
         (v.h - 180) / Math.max(1, bottom - top),
       ),
     ),
   )
   editor.setCamera({
-    x: (v.w + inset) / 2 / z - (left + right) / 2,
+    x: (area.centerX - v.x) / z - (left + right) / 2,
     y: v.h / 2 / z - (top + bottom) / 2,
     z,
   })
@@ -97,19 +113,17 @@ export function canvasContext(editor: Editor) {
   const shapes = selected.length
     ? selected.flatMap((id) => editor.getShape(id) ?? [])
     : editor.getCurrentPageShapes()
-  return shapes
-    .slice(0, 60)
-    .map((s) => ({
-      id: s.id,
-      type: s.type,
-      text: (s.type === 'mindmap'
-        ? (s.props.topics as Topic[]).map((n) => n.title).join(' / ')
-        : textFromRichText(
-            s.props.richText as Parameters<typeof textFromRichText>[0],
-          ) || String(s.props.name ?? s.meta.rightooSourceTitle ?? '')
-      ).slice(0, 1800),
-      selected: selected.includes(s.id),
-    }))
+  return shapes.slice(0, 60).map((s) => ({
+    id: s.id,
+    type: s.type,
+    text: (s.type === 'mindmap'
+      ? (s.props.topics as Topic[]).map((n) => n.title).join(' / ')
+      : textFromRichText(
+          s.props.richText as Parameters<typeof textFromRichText>[0],
+        ) || String(s.props.name ?? s.meta.rightooSourceTitle ?? '')
+    ).slice(0, 1800),
+    selected: selected.includes(s.id),
+  }))
 }
 export function sampleBoard(editor: Editor) {
   const p = editor.getViewportPageBounds().center
@@ -140,8 +154,17 @@ export function sampleBoard(editor: Editor) {
     const map = editor.getCurrentPageShapes().find((s) => s.type === 'mindmap')
     if (map) {
       const v = editor.getViewportScreenBounds(),
-        z = 0.88
-      editor.setCamera({ x: 64 / z - map.x, y: v.h / 2 / z - p.y, z })
+        area = canvasWorkArea(editor)
+      const firstLevel = layoutMindMap(
+        map.props.topics as Topic[],
+      ).boxes.filter((b) => b.depth <= 1)
+      const width = Math.max(...firstLevel.map((b) => b.x + b.w)) + 18
+      const z = Math.min(0.88, area.width / width)
+      editor.setCamera({
+        x: (area.centerX - v.x) / z - map.x - width / 2,
+        y: v.h / 2 / z - p.y,
+        z,
+      })
     }
   }
 }
@@ -204,4 +227,33 @@ export async function attachFile(editor: Editor, file: File, point: Point) {
     })
   }
   return id
+}
+
+export function placeDrawing(
+  editor: Editor,
+  kind: 'text' | 'rectangle' | 'arrow' | 'frame',
+  at: Point,
+) {
+  if (editor.getInstanceState().isReadonly) return
+  const id = createShapeId()
+  const w = kind === 'frame' ? 320 : kind === 'arrow' ? 100 : 160
+  const h =
+    kind === 'frame'
+      ? 200
+      : kind === 'rectangle'
+        ? 100
+        : kind === 'arrow'
+          ? 36
+          : 28
+  const type = kind === 'rectangle' ? 'geo' : kind
+  const props =
+    kind === 'arrow'
+      ? { start: { x: 0, y: h }, end: { x: w, y: 0 }, dash: 'solid' }
+      : kind === 'text'
+        ? { w, size: 's', font: 'sans', richText: toRichText('文字') }
+        : { w, h, dash: 'solid' }
+  editor.api.setActiveTool({ type: 'selection' })
+  editor.createShape({ id, type, x: at.x - w / 2, y: at.y - h / 2, props })
+  editor.select(id)
+  if (kind === 'text') editor.setEditingShape(id)
 }

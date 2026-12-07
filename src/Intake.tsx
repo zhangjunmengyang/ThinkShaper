@@ -16,7 +16,13 @@ import {
 } from 'lucide-react'
 import type { Editor } from './canvas/canvas-engine'
 import { createShapeId } from './canvas/canvas-engine'
-import { parseOutline, outlineText, entries } from './files'
+import {
+  parseOutline,
+  outlineText,
+  entries,
+  cleanDescription,
+  descriptionLimit,
+} from './files'
 import { attachFile, focusShapes } from './canvas-commands'
 import { layoutMindMap } from './canvas/canvas-mind-map'
 import { extractText } from './extract'
@@ -55,10 +61,12 @@ const example =
 type Kind = (typeof kinds)[number]['id'] | 'idea'
 const prompts = ['核心问题', '已知信息', '下一步验证']
 export function Intake({
+  at,
   editor,
   onClose,
   onNotice,
 }: {
+  at?: { x: number; y: number }
   editor: Editor
   onClose: () => void
   onNotice: (s: string) => void
@@ -68,6 +76,7 @@ export function Intake({
     [source, setSource] = useState(''),
     [outline, setOutline] = useState(''),
     [title, setTitle] = useState(''),
+    [description, setDescription] = useState(''),
     [file, setFile] = useState<File | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -96,6 +105,7 @@ export function Intake({
     setSource('')
     setOutline('')
     setTitle('')
+    setDescription('')
     setFile(null)
     setBusy(false)
     setError('')
@@ -142,9 +152,9 @@ export function Intake({
     try {
       const topics = originalOnly ? null : parseOutline(outline),
         l = topics ? layoutMindMap(topics) : null
-      const p = editor.getViewportPageBounds().center,
+      const p = at ?? editor.getViewportPageBounds().center,
         rect = editor.getCurrentPageBounds(),
-        x = rect ? rect.maxX + 175 : p.x
+        x = at ? at.x - (l?.boxes[0].w ?? 0) / 2 : rect ? rect.maxX + 175 : p.x
       let sourceId = borrowed
       const sourceName =
         file?.name ||
@@ -159,11 +169,11 @@ export function Intake({
           : null)
       if (original)
         sourceId = await attachFile(editor, original, {
-          x: x - 150,
-          y: p.y - 60,
+          x: originalOnly && at ? at.x : x - 150,
+          y: originalOnly && at ? at.y : p.y - 60,
         })
       if (!topics || !l) {
-        if (sourceId) focusShapes(editor, [sourceId])
+        if (sourceId && !at) focusShapes(editor, [sourceId])
         onNotice('原件已放入画布')
         onClose()
         return
@@ -176,11 +186,16 @@ export function Intake({
           x,
           y: p.y + l.top,
           props: { topics, w: l.w, h: l.h },
-          meta: { sourceName, sourceId, createdAt: Date.now() },
+          meta: {
+            sourceName: original?.name || sourceName,
+            sourceId,
+            workspaceDescription: cleanDescription(description),
+            createdAt: Date.now(),
+          },
         })
       })
       onClose()
-      requestAnimationFrame(() => focusShapes(editor, [id]))
+      if (!at) requestAnimationFrame(() => focusShapes(editor, [id]))
       onNotice('大纲和思维导图已放入画布')
     } catch (e) {
       setError(e instanceof Error ? e.message : '整理失败')
@@ -274,6 +289,15 @@ export function Intake({
                 aria-label="大纲草稿"
                 value={outline}
                 onChange={(e) => setOutline(e.target.value)}
+              />
+            </label>
+            <label>
+              导图描述
+              <input
+                value={description}
+                maxLength={descriptionLimit}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="留空时从主要分支生成"
               />
             </label>
             <div className="preview-destination">

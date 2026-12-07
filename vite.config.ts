@@ -11,8 +11,10 @@ const engine = fileURLToPath(
     import.meta.url,
   ),
 )
+import { piServer } from './scripts/pi-server.mjs'
 export default defineConfig({
   base: './',
+  server: { watch: { ignored: ['**/release/**', '**/test-results/**', '**/playwright-report/**'] } },
   cacheDir:
     'node_modules/.vite-thinkshaper-' +
     createHash('sha256')
@@ -21,7 +23,7 @@ export default defineConfig({
       )
       .digest('hex')
       .slice(0, 8),
-  plugins: [sceneRenderer(), react()],
+  plugins: [sceneRenderer(), react(), piServer()],
   optimizeDeps: { rolldownOptions: { plugins: [sceneRenderer()] } },
   resolve: {
     alias: [{ find: /^@excalidraw\/excalidraw$/, replacement: engine }],

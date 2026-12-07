@@ -1,11 +1,5 @@
 import { duplicateCanvasObject } from './canvas/context-actions'
-import {
-  Focus,
-  Trash2,
-  CopyPlus,
-  Group,
-  FilePenLine,
-} from 'lucide-react'
+import { Focus, Trash2, CopyPlus, Group, FilePenLine } from 'lucide-react'
 import type { Editor } from './canvas/canvas-engine'
 import { focusShapes } from './canvas-commands'
 const colors = [
@@ -29,7 +23,11 @@ export function Selection({
     item = selected.length === 1 ? selected[0] : null
   const notes = selected.filter((s) => s.type === 'note')
   return (
-    <div className="selection-bar floating">
+    <div
+      className="floating selection-tools"
+      role="group"
+      aria-label="选中对象"
+    >
       <span>
         {item
           ? {

@@ -3,38 +3,20 @@ import {
   Layers3,
   ChevronDown,
   Plus,
-  Minus,
-  Maximize,
   FolderOpen,
   FileInput,
-  FolderArchive,
-  Image as ImageIcon,
-  Download,
   MessagesSquare,
-  Network,
-  StickyNote,
-  Paperclip,
   Sparkles,
-  MousePointer2,
   Hand,
-  Type,
-  Square,
-  ArrowUpRight,
-  Pencil,
-  Frame,
-  Eraser,
   ListTree,
-  Keyboard,
-  Undo2,
-  Redo2,
   X,
   FilePenLine,
-  FileJson,
   LayoutGrid,
-  PanelTopClose,
-  PanelTopOpen,
   Copy,
 } from 'lucide-react'
+import { useLocalAgent } from './use-local-agent'
+import { useCanvasAgent } from './use-canvas-agent'
+import { ViewControls } from './ViewControls'
 import { Canvas } from './Canvas'
 import {
   BoardSession,
@@ -44,7 +26,13 @@ import {
   readBoardFile,
   type Board,
 } from './boards'
-import { addMap, addNote, attachFile, focusShapes } from './canvas-commands'
+import {
+  addMap,
+  addNote,
+  attachFile,
+  focusShapes,
+  canvasWorkArea,
+} from './canvas-commands'
 import { createMindMap } from './canvas/canvas-mind-map'
 import type { Editor } from './canvas/canvas-engine'
 import { canvasPalette } from './canvas/canvas-palette'
@@ -56,28 +44,15 @@ import { Intake } from './Intake'
 import { FilePanel } from './FilePanel'
 import { Outline } from './Outline'
 import { Selection } from './Selection'
-import { exportBoard } from './export-board'
+import {
+  ComponentRail,
+  type PaletteItem,
+  type DrawingTool,
+} from './ComponentRail'
+import { placeDrawing, type Point } from './canvas-commands'
 type Panel = 'chat' | 'files' | 'outline' | null
-type Modal = 'library' | 'intake' | 'help' | 'rename' | 'create' | null
-type Tool =
-  | 'selection'
-  | 'hand'
-  | 'freedraw'
-  | 'arrow'
-  | 'rectangle'
-  | 'text'
-  | 'frame'
-  | 'eraser'
-const drawingTools: [Tool, typeof Hand, string][] = [
-  ['selection', MousePointer2, '选择'],
-  ['hand', Hand, '移动画布'],
-  ['freedraw', Pencil, '自由画笔'],
-  ['arrow', ArrowUpRight, '连线'],
-  ['rectangle', Square, '矩形'],
-  ['text', Type, '文字'],
-  ['frame', Frame, '区域'],
-  ['eraser', Eraser, '橡皮擦'],
-]
+type Modal = 'library' | 'intake' | 'rename' | 'create' | null
+type Tool = DrawingTool | 'selection' | 'hand'
 function IconButton({
   label,
   active,
@@ -102,18 +77,6 @@ function IconButton({
     </button>
   )
 }
-const keys = [
-  ['新建子主题', 'Tab'],
-  ['新建同级主题', 'Enter'],
-  ['插入父主题', 'Shift + Tab'],
-  ['编辑主题', '空格'],
-  ['折叠 / 展开', '⌥ / Alt + .'],
-  ['在主题间移动', '方向键'],
-  ['连续选中主题', 'Shift + ↑ / ↓'],
-  ['复制分支', '⌘ / Ctrl + D'],
-  ['删除选中内容', 'Delete'],
-  ['撤销 / 重做', '⌘ / Ctrl + Z / ⇧ Z'],
-]
 export function App() {
   const [session, setSession] = useState<BoardSession | null>(null),
     [editor, setEditor] = useState<Editor | null>(null),
@@ -122,7 +85,7 @@ export function App() {
       window.innerWidth > 950 ? 'chat' : null,
     ),
     [modal, setModal] = useState<Modal>(null),
-    [menu, setMenu] = useState<'board' | 'export' | null>(null),
+    [menu, setMenu] = useState<'board' | null>(null),
     [documentId, setDocumentId] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>('selection'),
     [zoom, setZoom] = useState(100),
@@ -136,10 +99,16 @@ export function App() {
     [fatal, setFatal] = useState(''),
     [dragging, setDragging] = useState(false),
     [, refresh] = useState(0)
+  const agent = useCanvasAgent(editor, session)
+  const localAgent = useLocalAgent(editor, session)
+  const fileAt = useRef<Point | undefined>(undefined)
+  const [intakeAt, setIntakeAt] = useState<Point>()
   const filesInput = useRef<HTMLInputElement>(null),
     boardInput = useRef<HTMLInputElement>(null),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     seed = useRef<number | undefined>(undefined)
+  const filesVisible = useRef(false)
+  filesVisible.current = panel === 'files'
   const notify = useCallback((s: string) => {
     setNotice(s)
     clearTimeout(timer.current)
@@ -167,7 +136,10 @@ export function App() {
     if (!session) return
     sessionStorage.setItem('thinkshaper-active', session.board.id)
     localStorage.setItem('thinkshaper-active', session.board.id)
-    session.notify = () => refresh((n) => n + 1)
+    session.notify = (change) => {
+      if (change !== 'revision' || filesVisible.current) refresh((n) => n + 1)
+    }
+    session.reportError = notify
     const save = (event: Event) => {
       if (
         event.type === 'visibilitychange' &&
@@ -189,6 +161,7 @@ export function App() {
     return () => {
       stop()
       session.notify = () => {}
+      session.reportError = () => {}
       window.removeEventListener('pagehide', save)
       document.removeEventListener('visibilitychange', save)
     }
@@ -205,16 +178,40 @@ export function App() {
   }, [])
   useEffect(() => {
     if (!editor) return
-    const update = () => {
-      setZoom(Math.round(editor.getZoomLevel() * 100))
-      setTool(editor.api.getAppState().activeTool.type as Tool)
-      setCount(editor.getCurrentPageShapes().length)
-      const ids = editor.getSelectedShapeIds()
-      setChosen((prev) => (prev.join() === ids.join() ? prev : ids))
+    let lastTool = '',
+      lastZoom = 0
+    const view = () => {
+      const value = Math.round(editor.getZoomLevel() * 100)
+      const active = editor.api.getAppState().activeTool.type
+      if (lastZoom !== value) {
+        lastZoom = value
+        setZoom(value)
+      }
+      if (lastTool !== active) {
+        lastTool = active
+        setTool(active as Tool)
+      }
     }
-    update()
-    const stop = editor.api.onChange(update)
-    return () => stop()
+    const objects = () => setCount(editor.getCurrentPageShapes().length)
+    const selection = () => {
+      const ids = editor.getSelectedShapeIds()
+      setChosen((prev) =>
+        prev.length === ids.length && ids.every((id, i) => id === prev[i])
+          ? prev
+          : ids,
+      )
+    }
+    view()
+    objects()
+    selection()
+    const stopView = editor.api.onChange(view)
+    const stopObjects = editor.store.listen(objects, { scope: 'document' })
+    const stopSelection = editor.store.listen(selection, { scope: 'session' })
+    return () => {
+      stopView()
+      stopObjects()
+      stopSelection()
+    }
   }, [editor])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -285,6 +282,7 @@ export function App() {
   }
   function selectTool(next: Tool) {
     if (!editor) return
+    setPanel((current) => (current === 'files' ? null : current))
     editor.api.setActiveTool({ type: next })
     setTool(next)
     editor
@@ -293,21 +291,18 @@ export function App() {
       ?.focus({ preventScroll: true })
   }
   function point() {
-    const v = editor!.getViewportScreenBounds(),
-      aside = document
-        .querySelector('.conversation,.outline')
-        ?.getBoundingClientRect()
-    const x = aside && v.w > 720 ? (aside.right + v.maxX) / 2 : v.center.x
-    return editor!.screenToPage({ x, y: v.center.y })
+    const v = editor!.getViewportScreenBounds()
+    return editor!.screenToPage({
+      x: canvasWorkArea(editor!).centerX,
+      y: v.center.y,
+    })
   }
   function newMap() {
     if (!editor) return
-    setPanel((p) => (p === 'outline' ? null : p))
+    setPanel((p) => (p === 'chat' ? p : null))
     createMindMap(editor, '中心主题', point())
   }
-  function newNote() {
-    if (editor) addNote(editor, point())
-  }
+
   function scale(f: number) {
     if (!editor) return
     const b = editor.getViewportScreenBounds(),
@@ -321,6 +316,7 @@ export function App() {
   }
   async function attach(files: File[], at?: { x: number; y: number }) {
     if (!editor || !files.length) return
+    setPanel((current) => (current === 'files' ? null : current))
     const center = at || point(),
       before = new Set(editor.getCurrentPageShapes().map((s) => s.id))
     for (const [i, f] of files.entries())
@@ -342,25 +338,54 @@ export function App() {
     await switchBoard(b)
     notify('画布已导入')
   }
-  function history(redo: boolean) {
-    const el = editor?.getContainer().querySelector<HTMLElement>('.excalidraw')
-    el?.focus({ preventScroll: true })
-    el?.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'z',
-        code: 'KeyZ',
-        metaKey: /Mac/.test(navigator.platform),
-        ctrlKey: !/Mac/.test(navigator.platform),
-        shiftKey: redo,
-        bubbles: true,
-        cancelable: true,
-      }),
-    )
-  }
   const showIntake = () => {
+    setIntakeAt(undefined)
     closeOverlays()
     setModal('intake')
   }
+  function useItem(item: PaletteItem, client?: Point) {
+    if (!editor) return
+    const at = client && editor.screenToPage(client)
+    if (at)
+      editor
+        .getContainer()
+        .querySelector<HTMLElement>('.excalidraw')
+        ?.focus({ preventScroll: true })
+    setMenu(null)
+    setPanel((current) => (current === 'files' ? null : current))
+    switch (item) {
+      case 'note':
+        addNote(editor, at ?? point())
+        break
+      case 'map':
+        createMindMap(editor, '中心主题', at ?? point(), !at)
+        break
+      case 'file':
+        fileAt.current = at
+        filesInput.current?.click()
+        break
+      case 'intake':
+        setIntakeAt(at)
+        setModal('intake')
+        break
+      default:
+        if (
+          at &&
+          (item === 'rectangle' ||
+            item === 'frame' ||
+            item === 'arrow' ||
+            item === 'text')
+        )
+          placeDrawing(editor, item, at)
+        else selectTool(item)
+    }
+  }
+  const openDocument = useCallback((id: string) => {
+    setDocumentId(id.startsWith('shape:') ? id : 'shape:' + id)
+    setPanel('files')
+    setMenu(null)
+    setModal(null)
+  }, [])
   return (
     <div
       className={'workspace' + (focus ? ' focus-mode' : '')}
@@ -395,9 +420,7 @@ export function App() {
           session={session}
           example={example}
           onReady={ready}
-          onDocument={(id) =>
-            openPanel('files', id.startsWith('shape:') ? id : 'shape:' + id)
-          }
+          onDocument={openDocument}
           onError={notify}
         />
       )}
@@ -427,7 +450,7 @@ export function App() {
         </button>
         {menu === 'board' && session && (
           <div className="menu floating">
-            <small>当前画布 · {session.status}</small>
+            <small>当前画布</small>
             <button onClick={openLibrary}>
               <LayoutGrid />
               我的画布
@@ -483,87 +506,56 @@ export function App() {
             {session.board.conflicts.length} 处冲突
           </button>
         )}
-        <span className="save-state" title={session?.status}>
-          <i />
-          {!editor
-            ? '正在打开'
-            : session?.status === '已保存'
-              ? '已存到本机'
-              : session?.status}
-        </span>
-        <div data-popover>
-          <button
-            className="export-button floating"
-            onClick={() => setMenu(menu === 'export' ? null : 'export')}
-          >
-            <Download size={15} />
-            导出
-            <ChevronDown size={12} />
-          </button>
-          {menu === 'export' && (
-            <div className="menu floating right">
-              {(
-                [
-                  ['json', '可编辑画布', FileJson],
-                  ['zip', '画布文件夹 · ZIP', FolderArchive],
-                  ['png', '图片 · PNG', ImageIcon],
-                  ['svg', '矢量图 · SVG', Frame],
-                ] as const
-              ).map(([format, label, Icon]) => (
-                <button
-                  key={format}
-                  onClick={() => {
-                    setMenu(null)
-                    if (editor && session)
-                      run(() => exportBoard(editor, session, format))
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
-      <nav className="rail floating" aria-label="画布工具">
-        <IconButton label="我的画布" icon={LayoutGrid} action={openLibrary} />
-        <span />
-        <IconButton
-          label="画布对话"
-          icon={MessagesSquare}
-          active={panel === 'chat'}
-          action={() => openPanel('chat')}
-        />
-        <IconButton
-          label="画布文件夹"
-          icon={FolderOpen}
-          active={panel === 'files'}
-          action={() => openPanel('files')}
-        />
-        <IconButton
-          label="画布大纲"
-          icon={ListTree}
-          active={panel === 'outline'}
-          action={() => openPanel('outline')}
-        />
-        <IconButton label="整理资料" icon={Sparkles} action={showIntake} />
-        <span />
-        {drawingTools.map(([id, Icon, label]) => (
+      {!focus && (
+        <nav className="workspace-nav floating" aria-label="工作区导航">
+          <IconButton label="我的画布" icon={LayoutGrid} action={openLibrary} />
+          <hr />
           <IconButton
-            key={id}
-            label={label}
-            icon={Icon}
-            active={tool === id}
-            action={() => selectTool(id)}
+            label="画布对话"
+            icon={MessagesSquare}
+            active={panel === 'chat'}
+            action={() => openPanel('chat')}
           />
-        ))}
-      </nav>
+          <IconButton
+            label="画布文件夹"
+            icon={FolderOpen}
+            active={panel === 'files'}
+            action={() => openPanel('files')}
+          />
+          <IconButton
+            label="画布大纲"
+            icon={ListTree}
+            active={panel === 'outline'}
+            action={() => openPanel('outline')}
+          />
+        </nav>
+      )}
+      {!focus && <ComponentRail active={tool} onUse={useItem} />}
+      {!focus && chosen.length > 0 && editor && !menu && (
+        <Selection
+          editor={editor}
+          ids={chosen}
+          open={(id) => openPanel('files', id)}
+        />
+      )}
+      <ViewControls
+        editor={editor}
+        zoom={zoom}
+        scale={scale}
+        focus={focus}
+        toggleFocus={() => {
+          setFocus(!focus)
+          closeOverlays()
+        }}
+      />
       {panel === 'chat' && session && !focus && (
         <Conversation
+          localAgent={localAgent}
           key={'chat-' + session.board.id}
           session={session}
           editor={editor}
+          agent={agent}
           onClose={() => setPanel(null)}
           onIntake={showIntake}
         />
@@ -599,64 +591,6 @@ export function App() {
           </button>
         </div>
       )}
-      {chosen.length > 0 && !focus && editor && (
-        <Selection
-          editor={editor}
-          ids={chosen}
-          open={(id) => openPanel('files', id)}
-        />
-      )}
-      <div className="dock floating" aria-label="添加到画布">
-        <button onClick={newNote}>
-          <StickyNote />
-          便签
-        </button>
-        <button onClick={newMap}>
-          <Network />
-          思维导图
-        </button>
-        <button onClick={() => filesInput.current?.click()}>
-          <Paperclip />
-          文件
-        </button>
-        <i />
-        <button className="intake-dock" onClick={showIntake}>
-          <Sparkles />
-          整理资料
-        </button>
-      </div>
-      <div className="bottom-left">
-        <div className="history floating">
-          <IconButton label="撤销" icon={Undo2} action={() => history(false)} />
-          <IconButton label="重做" icon={Redo2} action={() => history(true)} />
-        </div>
-        <IconButton
-          label="快捷键"
-          icon={Keyboard}
-          action={() => setModal('help')}
-        />
-      </div>
-      <div className="zoom floating">
-        <IconButton label="缩小" icon={Minus} action={() => scale(1 / 1.2)} />
-        <button title="恢复 100%" onClick={() => scale(100 / zoom)}>
-          {zoom}%
-        </button>
-        <IconButton label="放大" icon={Plus} action={() => scale(1.2)} />
-        <i />
-        <IconButton
-          label="适应画布"
-          icon={Maximize}
-          action={() => editor && focusShapes(editor)}
-        />
-        <IconButton
-          label={focus ? '退出专注' : '专注模式'}
-          icon={focus ? PanelTopOpen : PanelTopClose}
-          action={() => {
-            setFocus(!focus)
-            closeOverlays()
-          }}
-        />
-      </div>
       <input
         hidden
         ref={filesInput}
@@ -665,7 +599,9 @@ export function App() {
         onChange={(e) => {
           const fs = Array.from(e.target.files || [])
           e.target.value = ''
-          run(() => attach(fs))
+          const at = fileAt.current
+          fileAt.current = undefined
+          run(() => attach(fs, at))
         }}
       />
       <input
@@ -698,7 +634,12 @@ export function App() {
         />
       )}
       {modal === 'intake' && editor && (
-        <Intake editor={editor} onClose={closeOverlays} onNotice={notify} />
+        <Intake
+          at={intakeAt}
+          editor={editor}
+          onClose={closeOverlays}
+          onNotice={notify}
+        />
       )}
       {(modal === 'rename' || modal === 'create') && session && (
         <div className="veil">
@@ -761,37 +702,6 @@ export function App() {
               {modal === 'create' ? '创建画布' : '保存'}
             </button>
           </form>
-        </div>
-      )}
-      {modal === 'help' && (
-        <div
-          className="veil"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeOverlays()
-          }}
-        >
-          <section
-            role="dialog"
-            aria-label="快捷键"
-            className="dialog help floating"
-          >
-            <header>
-              <div>
-                <Keyboard />
-                <strong>快捷键</strong>
-              </div>
-              <button className="icon" title="关闭" onClick={closeOverlays}>
-                <X />
-              </button>
-            </header>
-            <p>选中思维导图中的一个主题后使用</p>
-            {keys.map(([label, key]) => (
-              <div className="key-row" key={label}>
-                <span>{label}</span>
-                <kbd>{key}</kbd>
-              </div>
-            ))}
-          </section>
         </div>
       )}
       {dragging && (

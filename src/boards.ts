@@ -9,7 +9,11 @@ import {
 import { createNonSecureContextUuid as uuid } from './canvas/uuid'
 import { cleanDescription } from './files'
 export type Camera = { x: number; y: number; z: number }
-export type Message = { role: 'user' | 'assistant'; text: string }
+export type Message = {
+  role: 'user' | 'assistant'
+  text: string
+  model?: string
+}
 export type Board = {
   id: string
   title: string
@@ -236,7 +240,9 @@ async function write(
       resolve({ board: result, merged })
     }
     tx.onabort = () =>
-      reject(failure || tx.error || Error('保存失败，请导出备份。'))
+      reject(
+        failure || tx.error || Error('无法保存到本机，请检查可用存储空间。'),
+      )
   })
 }
 const recoveryKey = (id: string) => 'thinkshaper-recovery:' + id
@@ -251,7 +257,19 @@ export class BoardSession {
   private timer?: ReturnType<typeof setTimeout>
   private startedAt = 0
   status = '已保存'
-  notify = () => {}
+  notify = (_change: 'content' | 'revision' = 'content') => {}
+  reportError = (_message: string) => {}
+  private cameraTimer?: ReturnType<typeof setTimeout>
+  private persistCamera() {
+    clearTimeout(this.cameraTimer)
+    this.cameraTimer = undefined
+    try {
+      sessionStorage.setItem(
+        'thinkshaper-camera:' + this.board.id,
+        JSON.stringify(this.board.camera),
+      )
+    } catch {}
+  }
   replace = (_board: Board) => {}
   constructor(board: Board) {
     this.board = this.base = board
@@ -289,9 +307,10 @@ export class BoardSession {
       disk &&
       disk.revision > this.base.revision
     ) {
+      const sceneChanged = !equivalent(this.base.snapshot, disk.snapshot)
       this.base = disk
       this.board = { ...disk, camera: this.board.camera }
-      this.replace(this.board)
+      if (sceneChanged) this.replace(this.board)
       this.notify()
     }
   }
@@ -300,14 +319,11 @@ export class BoardSession {
     if (old && old.x === camera.x && old.y === camera.y && old.z === camera.z)
       return
     this.board = { ...this.board, camera }
-    try {
-      sessionStorage.setItem(
-        'thinkshaper-camera:' + this.board.id,
-        JSON.stringify(camera),
-      )
-    } catch {}
+    clearTimeout(this.cameraTimer)
+    this.cameraTimer = setTimeout(() => this.persistCamera(), 200)
   }
   checkpoint() {
+    if (this.cameraTimer) this.persistCamera()
     if (this.dirty || this.writing) {
       try {
         sessionStorage.setItem(
@@ -344,10 +360,14 @@ export class BoardSession {
     this.board = { ...this.board, ...patch }
     this.dirty = true
     if (!this.startedAt) this.startedAt = performance.now()
-    if (this.status !== '保存中') {
-      this.status = '保存中'
+    this.status = '保存中'
+    if (
+      'messages' in patch ||
+      'title' in patch ||
+      'conflicts' in patch ||
+      'description' in patch
+    )
       this.notify()
-    }
     clearTimeout(this.timer)
     this.timer = setTimeout(
       () => void this.flush().catch(() => {}),
@@ -397,6 +417,7 @@ export class BoardSession {
                 camera: current.camera,
               }
               this.replace(this.board)
+              this.notify()
             }
             throw e
           }
@@ -413,7 +434,10 @@ export class BoardSession {
                 camera,
               }
             : { ...saved, camera }
-          if (merged) this.replace(this.board)
+          if (merged) {
+            this.replace(this.board)
+            this.notify()
+          }
         }
         this.status = '已保存'
         try {
@@ -425,12 +449,13 @@ export class BoardSession {
         else {
           this.dirty = true
           this.status = e instanceof Error ? e.message : '保存失败'
+          this.reportError(this.status)
         }
         throw e
       } finally {
         this.writing = null
         this.commitId = undefined
-        this.notify()
+        this.notify('revision')
       }
     })()
     return this.writing

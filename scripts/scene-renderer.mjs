@@ -5,9 +5,21 @@ export function sceneRenderer() {
     name: 'thinkshaper-scene-renderer',
     transform(code, id) {
       if (id.endsWith('/@excalidraw/excalidraw/dist/dev/index.js')) {
+        // SVG topics handle their own hits. Transparent gaps in an unselected tree
+        // belong to the canvas so a native selection rectangle can start there.
+        const hit = 'hitElement(x, y, element, considerBoundingBox = true) {'
+        if (!code.includes(hit)) throw Error('Unsupported Excalidraw hit testing')
+        const drawUI = 'const [normalizedWidth, normalizedHeight] = getNormalizedCanvasDimensions('
+        const startUI = code.indexOf('var _renderInteractiveScene = ({')
+        const hook = 'var renderTransformHandles = (context, renderConfig, appState, transformHandles, angle) => {'
+        if (startUI < 0 || !code.slice(startUI).includes(drawUI) || !code.includes(hook))
+          throw Error('Unsupported Excalidraw selection renderer')
+        code = code.slice(0,startUI) + code.slice(startUI).replace(drawUI,
+          'canvas = globalThis.__thinkshaperRender?.foreground(canvas) ?? canvas;\n  ' + drawUI)
+        code = code.replace(hook, hook + '\n globalThis.__thinkshaperRender?.handles(context.canvas, appState, transformHandles);')
         return {
           code:
-            code +
+            code.replace(hit, hit + '\n if(this.state.activeTool.type === "selection" && element.customData?.rightoo?.shape?.type === "mindmap" && !this.state.selectedElementIds[element.id]) return false;') +
             '\nexport const arrangeScene = {bringForward: moveOneRight, sendBackward: moveOneLeft, bringToFront: moveAllRight, sendToBack: moveAllLeft};',
           map: null
         }
@@ -17,6 +29,12 @@ export function sceneRenderer() {
         if (!code.includes(anchor)) throw Error('Unsupported Excalidraw renderer: ' + anchor)
         code = code.replace(anchor, replacement)
       }
+      // Use crossing selection for canvas objects. A tree's transparent bounding
+      // box must remain pass-through so individual visible topics can be picked.
+      const fullyInside = 'selectionX1 <= elementX1 && selectionY1 <= elementY1 && selectionX2 >= elementX2 && selectionY2 >= elementY2'
+      insert(fullyInside, `(selection.type === "selection" && (element.customData?.rightoo?.shape?.type !== "mindmap" || element.customData.rightoo.shape.props.topics.length === 1)
+        ? selectionX1 <= elementX2 && selectionY1 <= elementY2 && selectionX2 >= elementX1 && selectionY2 >= elementY1
+        : ${fullyInside})`)
       const start = 'var _renderStaticScene = ({'
       const index = code.indexOf(start)
       const prefix = code.slice(0, index)

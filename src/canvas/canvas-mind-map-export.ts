@@ -1,4 +1,4 @@
-import { branchPath, layoutMindMap, mindMapBranches, type Topic } from './canvas-mind-map'
+import { branchPath, layoutMindMap, mindMapFont, mindMapBranches, type Topic } from './canvas-mind-map'
 
 // The file exists only in the export, so history and saved canvases retain the editable tree.
 export function mindMapExportFile(id: string, topics: Topic[], palette: Record<string, string>) {
@@ -8,7 +8,7 @@ export function mindMapExportFile(id: string, topics: Topic[], palette: Record<s
   svg.setAttribute('width', String(layout.w))
   svg.setAttribute('height', String(layout.h))
   svg.setAttribute('viewBox', `0 ${layout.top} ${layout.w} ${layout.h}`)
-  svg.setAttribute('font-family', 'Geist,system-ui,sans-serif')
+  svg.setAttribute('font-family', mindMapFont)
   const add = (tag: string, attrs: Record<string, string | number>) => {
     const el = document.createElementNS(ns, tag)
     for (const [key, value] of Object.entries(attrs)) {
@@ -46,9 +46,9 @@ export function mindMapExportFile(id: string, topics: Topic[], palette: Record<s
     box.lines.forEach((line, i) => {
       add('text', {
         x: x + w / 2,
-        y: y + (i - (box.lines.length - 1) / 2) * (depth ? 24 : 28),
+        y: y + box.firstBaseline + i * box.lineHeight,
         'text-anchor': 'middle',
-        'dominant-baseline': 'central',
+        'dominant-baseline': 'alphabetic',
         'font-size': depth ? 16 : 20,
         'font-weight': depth ? 500 : 600,
         fill: palette.ink

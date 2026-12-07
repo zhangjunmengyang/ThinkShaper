@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { createWorkspaceTools } from './workspace-tools'
@@ -14,7 +14,7 @@ import type { BoardSession } from './boards'
 import '@excalidraw/excalidraw/index.css'
 import './canvas/canvas-mind-map.css'
 
-export function Canvas({
+export const Canvas = memo(function Canvas({
   session,
   onReady,
   onDocument,
@@ -114,9 +114,9 @@ export function Canvas({
       { scope: 'session' },
     )
     const occlusion = (event: Event) => routeOccludedPointer(el, event)
-    for (const type of ['pointerdown', 'contextmenu', 'dblclick'])
-      el.addEventListener(type, occlusion, true)
-    const gestures = attachCanvasCardGestures(el, api, ed)
+    const hitEvents = ['pointerdown', 'contextmenu', 'dblclick', 'click']
+    for (const type of hitEvents) el.addEventListener(type, occlusion, true)
+    const gestures = attachCanvasCardGestures(el, api)
     const dbl = (event: MouseEvent) => {
       if (
         !ready ||
@@ -145,7 +145,7 @@ export function Canvas({
       save()
       view()
       gestures()
-      for (const type of ['pointerdown', 'contextmenu', 'dblclick'])
+      for (const type of hitEvents)
         el.removeEventListener(type, occlusion, true)
       observer.disconnect()
       el.removeEventListener('dblclick', dbl, true)
@@ -207,4 +207,4 @@ export function Canvas({
       {editor && <CanvasNoteInk editor={editor} dark={false} />}
     </div>
   )
-}
+})

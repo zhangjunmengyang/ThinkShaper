@@ -49,6 +49,8 @@ export async function exportBoard(
             kind,
             description,
             source: editor.getShape(id)?.meta.sourceId || undefined,
+            sourceRevision:
+              editor.getShape(id)?.meta.sourceRevision ?? undefined,
           }),
         )
         .join('\n'),

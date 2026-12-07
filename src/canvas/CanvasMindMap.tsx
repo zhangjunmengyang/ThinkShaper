@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
+import { canvasWorkArea } from '../canvas-commands'
 import type { Editor } from './canvas-engine'
 import { handleTopicKey } from './mind-map-keyboard'
 import {
@@ -18,6 +19,7 @@ import {
   insertTopic,
   layoutMindMap,
   mindMapBranches,
+  mindMapFont,
   saveMindMap,
   type Relation,
   type Topic,
@@ -30,12 +32,18 @@ import { topicMenuEvent, type MenuAction } from './context-actions'
 export const CanvasMindMap = memo(function CanvasMindMap({
   editor,
   element,
+  boxed,
+  clearBox,
+  removeBox,
   interactive,
   hint,
   onHint,
 }: {
   editor: Editor
   element: ExcalidrawElement
+  boxed?: string[]
+  clearBox: () => void
+  removeBox: () => boolean
   interactive: boolean
   hint: Drop | null
   onHint: (hint: Drop | null) => void
@@ -48,7 +56,8 @@ export const CanvasMindMap = memo(function CanvasMindMap({
   const root = layout.boxes[0]
   const svg = useRef<SVGSVGElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const [selected, setSelected] = useState<string[]>([])
+  const [localSelection, setSelected] = useState<string[]>([])
+  const selected = boxed ?? localSelection
   const selection = useMemo(() => new Set(selected), [selected])
   const [editing, setEditing] = useState<string | null>(null)
   const editingRef = useRef<string | null>(null)
@@ -67,6 +76,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
     setEditing(topic)
   }
   const activate = (topic: string, write = false) => {
+    clearBox()
     focus()
     setSelected([topic])
     edit(write ? topic : null)
@@ -90,15 +100,16 @@ export const CanvasMindMap = memo(function CanvasMindMap({
   useLayoutEffect(() => {
     const box = activeId && layout.byId.get(activeId)
     const matrix = svg.current?.getScreenCTM()
-    if (!revealSelection.current || !box || box.hidden || !matrix) {
+    if (boxed || !revealSelection.current || !box || box.hidden || !matrix) {
       return
     }
-    const { x, y, w, h } = editor.getViewportScreenBounds()
+    const { y, h } = editor.getViewportScreenBounds()
+    const area = canvasWorkArea(editor)
     const a = new DOMPoint(box.x, box.y - box.h / 2).matrixTransform(matrix)
     const b = new DOMPoint(box.x + box.w, box.y + box.h / 2).matrixTransform(
       matrix,
     )
-    const dx = a.x < x + 20 ? x + 20 - a.x : Math.min(0, x + w - 54 - b.x)
+    const dx = a.x < area.left ? area.left - a.x : Math.min(0, area.right - b.x)
     const dy = a.y < y + 64 ? y + 64 - a.y : Math.min(0, y + h - 80 - b.y)
     if (dx || dy) {
       const camera = editor.getCamera()
@@ -108,7 +119,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
         y: camera.y + dy / camera.z,
       })
     }
-  }, [activeId, editor, layout])
+  }, [activeId, editor, layout, boxed])
   function finishText(cancel = false) {
     const key = editingRef.current
     if (!key) {
@@ -296,7 +307,8 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               event.preventDefault()
               event.stopPropagation()
               commit(finishText())
-              activate(topic.id)
+              const keepBox = boxed?.includes(topic.id)
+              if (!keepBox) activate(topic.id)
               const items: MenuAction[] = [
                 {
                   id: 'edit',
@@ -337,8 +349,9 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               if (topic.parent)
                 items.push({
                   id: 'deleteSelectedElements',
-                  label: '删除分支',
+                  label: keepBox ? '删除选中分支' : '删除分支',
                   run: () => {
+                    if (keepBox && removeBox()) return
                     const ids = branchIds(topics, [topic.id])
                     commit(topics.filter((t) => !ids.has(t.id)))
                     activate(topic.parent!)
@@ -369,6 +382,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               commit(finishText())
               editor.select()
               if (e.shiftKey) {
+                clearBox()
                 setSelected(
                   selected.includes(topic.id)
                     ? selected.filter((x) => x !== topic.id)
@@ -379,6 +393,10 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               }
               const moving =
                 active && selected.length > 1 ? selected : [topic.id]
+              if (boxed && moving === selected) {
+                setSelected([...moving])
+                clearBox()
+              }
               if (moving !== selected) {
                 activate(topic.id)
               } else {
@@ -400,22 +418,22 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               height={h}
               rx={depth ? 8 : 12}
             />
-            <text
+            <g
               className="mind-map-text"
-              x={w / 2}
               textAnchor="middle"
-              dominantBaseline="central"
+              fontFamily={mindMapFont}
             >
               {box.lines.map((line, index) => (
-                <tspan
+                <text
                   key={index}
                   x={w / 2}
-                  y={(index - (box.lines.length - 1) / 2) * (depth ? 24 : 28)}
+                  y={box.firstBaseline + index * box.lineHeight}
+                  dominantBaseline="alphabetic"
                 >
                   {line}
-                </tspan>
+                </text>
               ))}
-            </text>
+            </g>
             {drop && drop !== 'inside' ? (
               <line
                 className="mind-map-insert"
@@ -430,6 +448,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
                   key={topic.id}
                   ref={input}
                   className="mind-map-input"
+                  style={{ fontFamily: mindMapFont }}
                   aria-label={'主题名称'}
                   defaultValue={topic.title}
                   onPointerDown={(e) => e.stopPropagation()}

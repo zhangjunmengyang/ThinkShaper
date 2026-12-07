@@ -14,6 +14,7 @@ import type { BoardSession } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 type Location = {
   name: string
+  version?: number
   path?: string
   kind?: string
   topic?: string
@@ -29,6 +30,7 @@ type Result = {
   name?: string
   by?: string
   revision?: number
+  sourceRevision?: number
   sourceName?: string
   canvas?: { name: string; description: string }
   items?: {
@@ -72,6 +74,7 @@ export function AgentFiles({
     const result = here.metadata
       ? tools.read({
           path: here.path || '.',
+          version: here.version,
           scope: 'metadata',
           offset: here.offset,
           expect: here.expect,
@@ -84,6 +87,7 @@ export function AgentFiles({
           })
         : tools.read({
             path: here.path,
+            version: here.version,
             scope: here.kind === 'map' ? 'outline' : undefined,
             topic: here.topic,
             cursor: here.cursor,
@@ -173,6 +177,7 @@ export function AgentFiles({
                     open({
                       name: reply.name || here.name,
                       path: here.path,
+                      version: here.version,
                       kind: here.kind,
                     })
                   }
@@ -212,6 +217,7 @@ export function AgentFiles({
                               kind: 'map',
                               path: here.path,
                               topic: row.ref,
+                              version: here.version,
                               expect: reply.etag,
                             }
                           : {
@@ -280,7 +286,12 @@ export function AgentFiles({
             <button
               className="compact-action"
               onClick={() =>
-                open({ name: '原始资料', path: reply.source, kind: 'file' })
+                open({
+                  name: '原始资料',
+                  path: reply.source,
+                  kind: 'file',
+                  version: reply.sourceRevision,
+                })
               }
             >
               读取原始资料
