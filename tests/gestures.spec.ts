@@ -138,7 +138,12 @@ test('从导图内部留白框选多个子节点，批量删除后一次撤销',
   await page.keyboard.press('ControlOrMeta+z')
   await expect(node('空间布局')).toBeVisible()
   await expect(node('反馈细节')).toBeVisible()
-  await node('反馈细节').locator('rect').first().waitFor()
+  // Undo animates the restored topics out from their parent. Measure their
+  // final positions before aiming the second marquee at their right edges.
+  await page.getByRole('tree', { name: '体验设计' }).evaluate(async (tree) => {
+    await new Promise(requestAnimationFrame)
+    await Promise.allSettled(tree.getAnimations({ subtree: true }).map(a => a.finished))
+  })
   await drag()
   await node('空间布局').locator('rect').first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: '删除选中分支' }).click()

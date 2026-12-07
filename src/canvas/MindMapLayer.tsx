@@ -35,7 +35,8 @@ export function MindMapLayer({
         host.style.setProperty('--scene-camera', camera)
       }
       setInteractive(
-        state.activeTool.type === 'selection' && !state.viewModeEnabled,
+        (state.activeTool.type === 'selection' || state.activeTool.type === 'frame') &&
+          !state.viewModeEnabled,
       )
       const elements = editor.elements
       if (last !== elements) {

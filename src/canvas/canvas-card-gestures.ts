@@ -1,4 +1,5 @@
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { flushSync } from 'react-dom'
 
 export function attachCanvasCardGestures(
   container: HTMLElement,
@@ -19,6 +20,11 @@ export function attachCanvasCardGestures(
       return
     }
     const state = api.getAppState()
+    if (event.button === 0 && event.isPrimary && !state.viewModeEnabled &&
+        state.activeTool.type === 'frame' && isCard(event.target)) {
+      flushSync(() => api.setActiveTool({ type: 'selection' }))
+      return
+    }
     if (
       event.button !== 1 &&
       state.activeTool.type !== 'hand' &&

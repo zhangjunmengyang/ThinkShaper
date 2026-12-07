@@ -51,7 +51,9 @@ export const Canvas = memo(function Canvas({
         return
       hydrating = true
       try {
-        api.updateFrameRendering({ outline: false })
+        // A region groups objects spatially. Keep their exposed edges visible and
+        // hittable even when Excalidraw assigns frameId during a drag.
+        api.updateFrameRendering({ outline: false, clip: false })
         api.updateScene({
           appState: {
             viewBackgroundColor: 'transparent',
