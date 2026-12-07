@@ -1,4 +1,4 @@
-import { CaptureUpdateAction, hashElementsVersion } from '@excalidraw/excalidraw'
+import { arrangeScene, CaptureUpdateAction, hashElementsVersion } from '@excalidraw/excalidraw'
 import { createShapeId } from './canvas-geometry.mjs'
 import { completeShape, shapeUtils, validateShape } from './canvas-record-schema.mjs'
 import { sceneRecords } from './excalidraw-records.mjs'
@@ -67,7 +67,10 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
     const stamp = hashElementsVersion(elements)
     const documentChanged = stamp !== this.documentStamp
     this.documentStamp = stamp
-    const filesChanged = Object.entries(files).some(([id, file]) => this.files[id] !== file)
+    const filesChanged = Object.entries(files).some(([id, file]) => {
+      const old = this.files[id]
+      return !old || old.dataURL !== file.dataURL || old.mimeType !== file.mimeType
+    })
     this.elements = elements
     this.files = { ...this.files, ...files }
     const camera = { x: state.scrollX, y: state.scrollY, z: state.zoom.value }
@@ -108,6 +111,15 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
   }
   palette() {
     return canvasPalette(this, 'light')
+  }
+  arrangeShape(id, action) {
+    const shape = this.getShape(id)
+    if (!shape || shape.isLocked || this.readonly) return
+    const element = this.elements.find((e) => !e.containerId && ownerId(e) === id)
+    if (!element) return
+    const state = { ...this.api.getAppState(), selectedElementIds: { [element.id]: true } }
+    const elements = arrangeScene[action](this.elements, state)
+    this.api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   }
   getContainer() {
     return this.container
@@ -194,6 +206,8 @@ export class ExcalidrawEditor extends ExcalidrawTransactions {
       this.historyBase = null
     }
     this.api.updateScene({ elements: this.elements, captureUpdate })
+    this.elements = this.api.getSceneElementsIncludingDeleted()
+    this.documentStamp = hashElementsVersion(this.elements)
     this.notify('document')
   }
   run(fn) {

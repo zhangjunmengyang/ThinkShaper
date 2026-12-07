@@ -8,7 +8,7 @@ export function isPaperNote(e) {
     !e.isDeleted &&
     e.opacity > 0 &&
     e.type === 'rectangle' &&
-    e.customData?.rightoo?.shape?.type === 'note'
+    (e.customData?.rightoo?.shape?.type === 'note' || e.customData?.thinkshaperPaper)
   )
 }
 
@@ -129,12 +129,12 @@ export function addPaperShadowsToSvg(svg, elements, { x, y, ink, clipFrames = tr
     })
   )
   defs.append(filter)
-  const group = node('g', {
-    transform: `translate(${-x} ${-y})`,
-    'data-paper-material': '',
-    'pointer-events': 'none'
-  })
   for (const e of notes) {
+    const group = node('g', {
+      transform: `translate(${-x} ${-y})`,
+      'data-paper-material': '',
+      'pointer-events': 'none'
+    })
     const holder = clips.has(e.frameId)
       ? node('g', { 'clip-path': `url(#${clips.get(e.frameId)})` })
       : group
@@ -166,7 +166,8 @@ export function addPaperShadowsToSvg(svg, elements, { x, y, ink, clipFrames = tr
     if (holder !== group) {
       group.append(holder)
     }
+    const target = svg.querySelector('[data-id="' + CSS.escape(e.id) + '"]')
+    target?.before(group)
   }
   svg.prepend(defs)
-  svg.insertBefore(group, [...svg.children].find((el) => el.tagName === 'g') || null)
 }

@@ -4,7 +4,7 @@ import { composeCanvasExport } from './canvas-export-composition.mjs'
 import { Box, pointBounds, shapeTransform } from './canvas-geometry.mjs'
 import { localBounds, boundsCorners } from './excalidraw-records.mjs'
 import { ownerId } from './excalidraw-shapes.mjs'
-import { paintPaperShadows, addPaperShadowsToSvg } from './canvas-paper-material.mjs'
+import { addPaperShadowsToSvg } from './canvas-paper-material.mjs'
 import { paintCanvasRegions, addCanvasRegionsToSvg } from './canvas-region-material.mjs'
 import {
   noteHighlightPaths,
@@ -173,8 +173,10 @@ export class ExcalidrawViewport {
       svg.setAttribute('height', String(height))
       return { blob: new Blob([svg.outerHTML], { type: 'image/svg+xml' }), width, height }
     }
+    const shadowPadding = 20
     const source = await exportToCanvas({
       ...args,
+      exportPadding: shadowPadding,
       appState: { ...appState, exportBackground: false },
       getDimensions: (w, h) => ({
         width: Math.max(1, Math.ceil(w * scale)),
@@ -201,15 +203,11 @@ export class ExcalidrawViewport {
         palette: this.palette()
       })
     }
-    paintPaperShadows(context, elements, {
-      includeDocuments: true,
-      x: -bounds.x * scale,
-      y: -bounds.y * scale,
-      scale,
-      ink: this.palette().ink,
-      clipFrames
-    })
-    context.drawImage(source, (x - bounds.x) * scale, (y - bounds.y) * scale)
+    context.drawImage(
+      source,
+      (x - shadowPadding - bounds.x) * scale,
+      (y - shadowPadding - bounds.y) * scale
+    )
     context.globalCompositeOperation = 'multiply'
     paintNoteHighlights(context, highlights, elements, {
       x: -bounds.x * scale,

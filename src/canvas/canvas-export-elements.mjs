@@ -27,7 +27,9 @@ export function exportCanvasElements(elements, container, palette, files) {
       ]
     }
     if (element.type !== 'embeddable' || !shape?.meta?.documentCard) {
-      return [{ ...element, customData: undefined }]
+      return [
+        { ...element, customData: shape?.type === 'note' ? { thinkshaperPaper: true } : undefined }
+      ]
     }
     const title = String(
       cards.get(element.id)?.querySelector('[data-document-cover-title]')?.textContent ||
@@ -49,7 +51,7 @@ export function exportCanvasElements(elements, container, palette, files) {
       ...element,
       type: 'rectangle',
       link: null,
-      customData: undefined,
+      customData: { thinkshaperPaper: true },
       boundElements: null,
       roundness: null,
       strokeColor: 'transparent',

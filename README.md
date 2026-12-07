@@ -1,6 +1,6 @@
 # ThinkShaper
 
-面向人的自由画布，也能导出为供工具和 Agent 读取的文件夹。当前版本是可在本机使用的网页版前端原型，使用 React、TypeScript 和 Excalidraw。项目可独立安装，所有画布模块和构建所需文件都在本仓库。
+面向人的自由画布，同时以文件夹的形式供工具和 Agent 按需读取。当前版本是可在本机使用的网页版前端原型，使用 React、TypeScript 和 Excalidraw。项目可独立安装，所有画布模块和构建所需文件都在本仓库。
 
 ## 本地运行
 
@@ -32,9 +32,35 @@ PLAYWRIGHT_CHANNEL=chrome npm test
 - **自由画布**支持便签、文字、文件、图片、画笔、连线、区域、拖动、框选、缩放和撤销。右键空白、便签、思维导图会出现相应操作。
 - **思维导图**支持动画折叠、展开、拖动分支调整位置或父级。在左栏打开大纲，可以直接编辑同一棵树。
 - **整理资料**支持粘贴文字、图片、文档和音视频原件。可在浏览器中提取文本型 PDF、DOCX 和 PPTX，导入 Markdown、A2K 网页采集 JSON 和转写文本。预览大纲后生成导图，并可从导图文件返回原始资料。单个原件上限 32 MB。
-- **画布文件夹**把便签、导图映射为 Markdown，图片和附件保留原件。文件视图中的文本编辑会回写画布。可以搜索、预览、下载文件，保存命名版本并打开版本副本。
+- **画布文件夹**把便签、导图映射为 Markdown，图片和附件保留原件。文件视图中的文本编辑会回写画布。可以搜索、预览、改名、移动和下载文件。文件修改自动进入历史，支持单文件恢复。命名快照可以打开为独立画布。
 - **画布对话**支持引用文件、读取大纲和记录便签。会话与画布关联。减号收起面板，左栏重新打开会保留草稿。
 - **导出**支持可再次编辑的 `.thinkshaper` 文件、文件夹 ZIP、PNG 和 SVG。浏览器按站点使用 IndexedDB 保存画布和版本，清除站点数据前可以导出备份。
+
+## Agent 文件视图
+
+点左栏文件夹，打开 **Agent 视图**。首屏显示种类、数量和一页入口。点文件夹进入下一层，点导图展开直属分支，点文本分段读正文。右侧数字是本次工具返回的紧凑 JSON 实际字节数。每页最多 1,400 个 UTF-8 字节，包括元信息、路径和游标。模型的分词器决定具体 token 数。
+
+浏览器中的六个工具和文件面板操作同一张画布。社区扩展可以在当前页面调用接口。以下示例使用浏览器控制台。
+
+```js
+const fs = window.thinkshaper.workspace('社区扩展')
+const map = await fs.list()
+const page = await fs.list({ kind: 'map' })
+const file = page.items[0]
+const branches = await fs.read({ path: file.ref, scope: 'outline' })
+const children = await fs.read({ path: file.ref, scope: 'outline', topic: branches.items[0].ref })
+```
+
+| 工具 | 用法 |
+| --- | --- |
+| `list` | 用 `path`、`depth`、`kind`、`match`、`by`、`since` 或 `color` 缩小范围。用相同条件和返回的 `next` 作为 `cursor` 继续。 |
+| `read` | 用路径或稳定的 `ref` 读取正文、作者、版本标识和来源。用 `offset: nextOffset` 和 `expect: etag` 续读。附件默认返回元信息，显式传 `scope: 'source'` 可分段取原件的 data URL。 |
+| `write` | `{path, content}` 创建或替换文字。`{path, from: '文件引用@版本号'}` 恢复历史文件。新卡放到空处。 |
+| `edit` | `{path, old, new}` 替换唯一匹配的原文。`replaceAll: true` 替换全部匹配。 |
+| `move` | `{from, to}` 改名或移入文件夹，引用 ID 和历史随卡保留。 |
+| `delete` | `{path}` 删除文件或文件夹。版本历史可以找回之前的文件。 |
+
+修改已有文件前先用同一客户端读取，也可显式传回读到的 `expect`。版本过期会提示重读。两个窗口各自写成的草稿发生冲突时，可在版本历史里并排选择。采用旧内容会保留其他历史版本。用 `list({path, history:true})` 浏览修改，`read({path, version})` 读取当时的正文。
 
 ## 思维导图快捷键
 

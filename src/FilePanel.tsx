@@ -18,9 +18,20 @@ import {
   LayoutGrid,
 } from 'lucide-react'
 import { download, type BoardSession, type Board } from './boards'
+import { AgentFiles } from './AgentFiles'
+import { FileTimeline } from './FileTimeline'
+import { createWorkspaceTools } from './workspace-tools'
+import { toRichText } from './canvas/canvas-engine'
+import { parseOutline } from './files'
+import {
+  layoutMindMap,
+  mindMapUpdate,
+  type Topic,
+} from './canvas/canvas-mind-map'
+import type { StoredFile } from './file-history'
 import { Versions } from './Versions'
 import type { Editor } from './canvas/canvas-engine'
-import { entries, editEntry, type Entry } from './files'
+import { entries, type Entry } from './files'
 import { focusShapes } from './canvas-commands'
 export function FilePanel({
   editor,
@@ -37,7 +48,28 @@ export function FilePanel({
   onClose: () => void
   onNotice: (m: string) => void
 }) {
-  const [history, setHistory] = useState(false)
+  const [history, setHistory] = useState(
+    Boolean(session.board.conflicts?.length),
+  )
+  const [agent, setAgent] = useState(false),
+    [only, setOnly] = useState<string>(),
+    [movePath, setMovePath] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{
+    entry: Entry
+    x: number
+    y: number
+  } | null>(null)
+  const [base, setBase] = useState<StoredFile | null>(null)
+  const tools = useMemo(
+    () => createWorkspaceTools(editor, session, '你'),
+    [editor, session],
+  )
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [menu])
   const [version, setVersion] = useState(0),
     [selected, setSelected] = useState(initialId),
     [query, setQuery] = useState(''),
@@ -53,7 +85,8 @@ export function FilePanel({
     [editor],
   )
   const items = useMemo(() => entries(editor), [editor, version])
-  const item = items.find((i) => i.id === selected)
+  const item =
+    items.find((i) => i.id === selected) ?? (editing ? base?.entry : undefined)
   const source =
     item && items.find((i) => i.id === editor.getShape(item.id)?.meta.sourceId)
   const list = items.filter((i) =>
@@ -64,6 +97,7 @@ export function FilePanel({
   function choose(e: Entry) {
     setSelected(e.id)
     setEditing(false)
+    setMovePath(null)
     if (e.kind === 'folder') {
       setFolder(e.path + '/')
       setQuery('')
@@ -106,24 +140,56 @@ export function FilePanel({
         <div>
           <FolderOpen size={18} />
           <button
-            className={'file-tab ' + (!history ? 'on' : '')}
-            onClick={() => setHistory(false)}
+            className={'file-tab ' + (!history && !agent ? 'on' : '')}
+            onClick={() => {
+              setHistory(false)
+              setAgent(false)
+            }}
           >
             画布文件夹
           </button>
           <button
             className={'file-tab ' + (history ? 'on' : '')}
-            onClick={() => setHistory(true)}
+            onClick={() => {
+              setOnly(undefined)
+              setHistory(true)
+              setAgent(false)
+            }}
           >
             版本历史
+          </button>
+          <button
+            className={'file-tab ' + (agent ? 'on' : '')}
+            onClick={() => {
+              setHistory(false)
+              setAgent(true)
+            }}
+          >
+            Agent 视图
           </button>
         </div>
         <button className="icon" title="关闭文件夹" onClick={onClose}>
           <X />
         </button>
       </header>
-      {history ? (
-        <Versions session={session} onRestore={restore} onNotice={onNotice} />
+      {agent ? (
+        <AgentFiles editor={editor} session={session} />
+      ) : history ? (
+        <div className="history-scroll">
+          <FileTimeline
+            editor={editor}
+            session={session}
+            only={only}
+            onNotice={onNotice}
+          />
+          {!only && (
+            <Versions
+              session={session}
+              onRestore={restore}
+              onNotice={onNotice}
+            />
+          )}
+        </div>
       ) : (
         <div className="files-split">
           <aside>
@@ -166,6 +232,10 @@ export function FilePanel({
                     key={e.id}
                     className={selected === e.id ? 'current' : ''}
                     onClick={() => choose(e)}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      setMenu({ entry: e, x: event.clientX, y: event.clientY })
+                    }}
                   >
                     <Icon size={16} />
                     <span>{e.name}</span>
@@ -194,6 +264,32 @@ export function FilePanel({
                   </button>
                 </div>
                 <h2>{item.name}</h2>
+                {movePath !== null && (
+                  <form
+                    className="path-editor"
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      try {
+                        await tools.move({ from: item.id, to: movePath })
+                        setMovePath(null)
+                        onNotice('路径已更新')
+                      } catch (e) {
+                        onNotice((e as Error).message)
+                      }
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      aria-label="新文件路径"
+                      value={movePath}
+                      onChange={(e) => setMovePath(e.target.value)}
+                    />
+                    <button>移动</button>
+                    <button type="button" onClick={() => setMovePath(null)}>
+                      取消
+                    </button>
+                  </form>
+                )}
                 <span className="minor">{kind[item.kind]}</span>
                 {source && (
                   <button
@@ -234,17 +330,80 @@ export function FilePanel({
                     item.kind === 'note' ||
                     (item.kind === 'file' && item.text)) && (
                     <button
-                      onClick={() => {
-                        if (editing) {
-                          try {
-                            editEntry(editor, item, draft)
-                            setEditing(false)
-                          } catch (e) {
-                            onNotice(String(e))
+                      onClick={async () => {
+                        try {
+                          if (!editing) {
+                            await tools.read({ path: item.id })
+                            setBase({
+                              entry: item,
+                              shape: editor.getShape(item.id)!,
+                            })
+                            setDraft(item.text)
+                            setEditing(true)
+                            return
                           }
-                        } else {
-                          setDraft(item.text)
-                          setEditing(true)
+                          if (!base || draft === base.entry.text) {
+                            setEditing(false)
+                            return
+                          }
+                          await tools.write({
+                            path: base.entry.path,
+                            content: draft,
+                          })
+                          setEditing(false)
+                        } catch (e) {
+                          if (
+                            !editing ||
+                            !base ||
+                            !/重新读取|不存在|已移动/.test(String(e))
+                          ) {
+                            onNotice((e as Error).message)
+                            return
+                          }
+                          const shape = {
+                            ...base.shape,
+                            props: { ...base.shape.props },
+                            meta: { ...base.shape.meta },
+                          }
+                          const entry = { ...base.entry, text: draft }
+                          if (entry.kind === 'map') {
+                            const update = mindMapUpdate(
+                              shape,
+                              parseOutline(draft),
+                              layoutMindMap(shape.props.topics as Topic[]),
+                            )
+                            Object.assign(shape, {
+                              ...update,
+                              props: { ...shape.props, ...update.props },
+                            })
+                          } else if (entry.kind === 'note')
+                            shape.props.richText = toRichText(draft)
+                          else {
+                            entry.data =
+                              'data:text/plain;charset=utf-8,' +
+                              encodeURIComponent(draft)
+                            shape.meta.attachment = {
+                              ...(shape.meta.attachment as object),
+                              text: draft,
+                              data: entry.data,
+                            }
+                          }
+                          session.change({
+                            conflicts: [
+                              ...(session.board.conflicts || []),
+                              {
+                                key: crypto.randomUUID(),
+                                fileId: base.entry.id,
+                                path: entry.path,
+                                actor: '此窗口',
+                                draft: { shape, entry },
+                              },
+                            ],
+                          })
+                          await session.flush()
+                          setEditing(false)
+                          setOnly(undefined)
+                          setHistory(true)
                         }
                       }}
                     >
@@ -262,6 +421,24 @@ export function FilePanel({
                     <ArrowUpRight />
                     定位
                   </button>
+                  <button
+                    onClick={() => {
+                      setOnly(item.id)
+                      setHistory(true)
+                    }}
+                  >
+                    <FileText />
+                    历史
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await tools.read({ path: item.id })
+                      setMovePath(item.path)
+                    }}
+                  >
+                    <FilePenLine />
+                    改名或移动
+                  </button>
                   <button onClick={() => void getOriginal()}>
                     <Download />
                     下载
@@ -275,6 +452,59 @@ export function FilePanel({
               </div>
             )}
           </article>
+        </div>
+      )}
+      {menu && (
+        <div
+          className="file-context board-context"
+          role="menu"
+          style={{
+            position: 'fixed',
+            left: Math.min(menu.x, innerWidth - 184),
+            top: Math.min(menu.y, innerHeight - 126),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOnly(menu.entry.id)
+              setHistory(true)
+              setMenu(null)
+            }}
+          >
+            <FileText />
+            文件历史
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(menu.entry.path)
+                .catch(() => onNotice('无法复制路径'))
+              setMenu(null)
+            }}
+          >
+            <Copy />
+            复制路径
+          </button>
+          <button
+            role="menuitem"
+            onClick={async () => {
+              const item = menu.entry
+              setMenu(null)
+              try {
+                await tools.read({ path: item.id })
+                await tools.delete({ path: item.id })
+                onNotice('已删除，可从版本历史恢复')
+              } catch (e) {
+                onNotice(String(e))
+              }
+            }}
+          >
+            <X />
+            删除
+          </button>
         </div>
       )}
     </section>

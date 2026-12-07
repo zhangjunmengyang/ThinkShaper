@@ -1676,3 +1676,27 @@ header .icon svg {
     opacity: 1;
   }
 }
+
+.scene-planes { position:absolute; inset:0; z-index:3; overflow:hidden; pointer-events:none; }
+.scene-planes > canvas { position:absolute; top:0; left:0; pointer-events:none; }
+.scene-planes .map-world { transform:var(--scene-camera); }
+.excalidraw__embeddable__outer:has([data-card-placeholder]) { visibility:hidden; pointer-events:none; }
+.history-scroll, .agent-files { overflow:auto; flex:1; min-height:0; }
+.file-timeline, .agent-files { padding:20px 24px; }
+.file-timeline h3, .agent-files h2 { font-size:15px; margin:12px 0; }
+.history-row, .agent-rows button { display:flex; align-items:center; width:100%; padding:10px 5px; text-align:left; gap:10px; border-bottom:1px solid var(--line); }
+.history-row span, .agent-rows span, .agent-files h2 { flex:1; overflow-wrap:anywhere; }
+.history-row small, .agent-files small { color:var(--mute); font-size:11px; }
+.history-row span small { display:block; margin-top:3px; }
+.agent-files header { display:flex; align-items:center; gap:8px; }
+.agent-files header h2 { padding:0; margin:0; }
+.agent-files .file-search { margin:16px 0; }
+.agent-files details { margin-top:20px; color:var(--mute); font-size:12px; }
+.agent-files pre,.history-preview pre,.file-conflict pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font-size:12px; }
+.agent-rows button:hover,.history-row:hover { background:var(--hover,#f6f4f8); }
+.file-conflict { background:#f6f4f8; border:1px solid var(--line); border-radius:12px; padding:12px; }
+.file-conflict > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.file-conflict section { min-width:0; }
+.file-conflict button,.compact-action,.path-editor button { background:white; border:1px solid var(--line); border-radius:7px; padding:5px 9px; font-size:12px; }
+.path-editor { display:flex; gap:5px; }
+.path-editor input { flex:1; min-width:0; }

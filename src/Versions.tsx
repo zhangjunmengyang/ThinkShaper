@@ -40,7 +40,7 @@ export function Versions({
   }
   return (
     <div className="version-list">
-      <h2>版本历史</h2>
+      <h2>命名快照</h2>
       <p className="minor">保存当前画布的一个版本，之后可以打开为独立副本。</p>
       <form
         onSubmit={(e) => {

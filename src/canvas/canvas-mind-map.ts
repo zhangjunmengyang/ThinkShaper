@@ -1,5 +1,6 @@
 import { createShapeId } from './canvas-geometry.mjs'
 import type { Editor } from './canvas-engine'
+import type { TLShape } from './canvas-record-types'
 
 export type Topic = {
   id: string
@@ -197,7 +198,7 @@ export function branchPath(x: number, y: number, endX: number, endY: number) {
 
 export const freshMindMaps = new WeakMap<Editor, string>()
 
-export function createMindMap(editor: Editor, title: string, point?: {x:number;y:number}) {
+export function createMindMap(editor: Editor, title: string, point?: { x: number; y: number }) {
   if (editor.getInstanceState().isReadonly) {
     return
   }
@@ -226,15 +227,18 @@ export function saveMindMap(editor: Editor, id: string, topics: Topic[], previou
   if (!shape || shape.isLocked || editor.getInstanceState().isReadonly) {
     return
   }
+  editor.updateShape(mindMapUpdate(shape, topics, previous))
+}
+export function mindMapUpdate(shape: TLShape, topics: Topic[], previous: MapLayout) {
   const layout = layoutMindMap(topics)
   const sx = Number(shape.props.w) / previous.w,
     sy = Number(shape.props.h) / previous.h
   const dy = (layout.top - previous.top) * sy
-  editor.updateShape({
-    id,
+  return {
+    id: shape.id,
     type: 'mindmap',
     x: shape.x - Math.sin(shape.rotation) * dy,
     y: shape.y + Math.cos(shape.rotation) * dy,
     props: { topics, w: layout.w * sx, h: layout.h * sy }
-  })
+  }
 }

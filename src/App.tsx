@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Layers3,
   ChevronDown,
@@ -148,26 +143,48 @@ export function App() {
     timer.current = setTimeout(() => setNotice(''), 3600)
   }, [])
   useEffect(() => {
+    const blocked = () =>
+      setFatal('另一个窗口仍打开着旧版画布。刷新那个窗口即可继续。')
+    window.addEventListener('thinkshaper-storage-blocked', blocked)
     void initialBoard()
       .then((b) => {
+        setFatal('')
         setExample(!b.snapshot)
         setSession(new BoardSession(b))
       })
       .catch(() =>
         setFatal('无法打开浏览器存储。请允许此站点使用本地存储后重新加载。'),
       )
-    return () => clearTimeout(timer.current)
+    return () => {
+      window.removeEventListener('thinkshaper-storage-blocked', blocked)
+      clearTimeout(timer.current)
+    }
   }, [])
   useEffect(() => {
     if (!session) return
+    sessionStorage.setItem('thinkshaper-active', session.board.id)
     localStorage.setItem('thinkshaper-active', session.board.id)
     session.notify = () => refresh((n) => n + 1)
-    const save = () => {
-      void session.flush().catch((e) => notify(String(e)))
+    const save = (event: Event) => {
+      if (
+        event.type === 'visibilitychange' &&
+        document.visibilityState !== 'hidden'
+      )
+        return
+      const editing = document.activeElement
+      if (
+        editing instanceof HTMLElement &&
+        editing.closest('.canvas-engine') &&
+        editing.matches('input,textarea,[contenteditable=true]')
+      )
+        editing.blur()
+      void session.checkpoint().catch((e) => notify(String(e)))
     }
+    const stop = session.listen()
     window.addEventListener('pagehide', save)
     document.addEventListener('visibilitychange', save)
     return () => {
+      stop()
       session.notify = () => {}
       window.removeEventListener('pagehide', save)
       document.removeEventListener('visibilitychange', save)
@@ -444,6 +461,17 @@ export function App() {
         )}
       </div>
       <div className="top-right">
+        {!!session?.board.conflicts?.length && (
+          <button
+            className="compact-action"
+            onClick={() => {
+              setDocumentId(null)
+              setPanel('files')
+            }}
+          >
+            {session.board.conflicts.length} 处冲突
+          </button>
+        )}
         <span className="save-state" title={session?.status}>
           <i />
           {session?.status === '已保存' ? '已存到本机' : session?.status}

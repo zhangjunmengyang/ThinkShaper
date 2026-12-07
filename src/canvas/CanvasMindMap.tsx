@@ -22,6 +22,7 @@ import {
   type Relation,
   type Topic,
 } from './canvas-mind-map'
+import type { Drop } from './mind-map-drop'
 import { useMindMapDrag } from './use-mind-map-drag'
 
 import { topicMenuEvent, type MenuAction } from './context-actions'
@@ -30,10 +31,14 @@ export const CanvasMindMap = memo(function CanvasMindMap({
   editor,
   element,
   interactive,
+  hint,
+  onHint,
 }: {
   editor: Editor
   element: ExcalidrawElement
   interactive: boolean
+  hint: Drop | null
+  onHint: (hint: Drop | null) => void
 }) {
   const id = element.id.startsWith('shape:')
     ? element.id
@@ -80,11 +85,12 @@ export const CanvasMindMap = memo(function CanvasMindMap({
       input.current.select()
     }
   }, [editing])
+  const revealSelection = useRef(false)
   const activeId = selected.at(-1)
   useLayoutEffect(() => {
     const box = activeId && layout.byId.get(activeId)
     const matrix = svg.current?.getScreenCTM()
-    if (!box || box.hidden || !matrix) {
+    if (!revealSelection.current || !box || box.hidden || !matrix) {
       return
     }
     const { x, y, w, h } = editor.getViewportScreenBounds()
@@ -134,20 +140,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
     )
     activate(at.id)
   }
-  const gesture = useMindMapDrag(layout, topics, commit, (dx, dy) => {
-    const shape = editor.getShape(id)
-    if (!shape || !editable()) {
-      return
-    }
-    const angle = element.angle - shape.rotation,
-      z = editor.getZoomLevel()
-    editor.updateShape({
-      id,
-      type: shape.type,
-      x: shape.x + (dx * Math.cos(angle) + dy * Math.sin(angle)) / z,
-      y: shape.y + (dy * Math.cos(angle) - dx * Math.sin(angle)) / z,
-    })
-  })
+  const gesture = useMindMapDrag(editor, id, topics, element.angle, onHint)
   const position = (key: string) => {
     const box = layout.byId.get(key)!
     const delta = gesture.drag?.ids.has(key) ? gesture.drag : null
@@ -157,6 +150,28 @@ export const CanvasMindMap = memo(function CanvasMindMap({
     if (!editable()) {
       return
     }
+    if (
+      !editing &&
+      (event.metaKey || event.ctrlKey) &&
+      ['BracketLeft', 'BracketRight'].includes(event.code)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      const front = event.code === 'BracketRight',
+        end = event.altKey || event.shiftKey
+      editor.arrangeShape(
+        id,
+        front
+          ? end
+            ? 'bringToFront'
+            : 'bringForward'
+          : end
+            ? 'sendToBack'
+            : 'sendBackward',
+      )
+      return
+    }
+    revealSelection.current = true
     handleTopicKey(event, {
       topics,
       layout,
@@ -250,10 +265,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
         const parent = topic.parent && layout.byId.get(topic.parent)
         const startX = parent ? parent.x + parent.w : p.x,
           startY = parent ? parent.y : p.y
-        const drop =
-          gesture.drag?.drop?.id === topic.id
-            ? gesture.drag.drop.position
-            : undefined
+        const drop = hint?.id === topic.id ? hint.position : undefined
         return (
           <g
             key={topic.id}
@@ -332,18 +344,16 @@ export const CanvasMindMap = memo(function CanvasMindMap({
                     activate(topic.parent!)
                   },
                 })
-              editor
-                .getContainer()
-                .dispatchEvent(
-                  new CustomEvent(topicMenuEvent, {
-                    detail: {
-                      shapeId: id,
-                      x: event.clientX,
-                      y: event.clientY,
-                      items,
-                    },
-                  }),
-                )
+              editor.getContainer().dispatchEvent(
+                new CustomEvent(topicMenuEvent, {
+                  detail: {
+                    shapeId: id,
+                    x: event.clientX,
+                    y: event.clientY,
+                    items,
+                  },
+                }),
+              )
             }}
             onPointerDown={(e) => {
               if (
@@ -355,6 +365,7 @@ export const CanvasMindMap = memo(function CanvasMindMap({
               }
               e.preventDefault()
               e.stopPropagation()
+              revealSelection.current = false
               commit(finishText())
               editor.select()
               if (e.shiftKey) {

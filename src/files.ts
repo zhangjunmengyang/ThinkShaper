@@ -1,3 +1,5 @@
+import type { TLShape } from './canvas/canvas-record-types'
+import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import type { Editor } from './canvas/canvas-engine'
 import { createShapeId, toRichText } from './canvas/canvas-engine'
 import { textFromRichText } from './canvas/canvas-geometry.mjs'
@@ -75,27 +77,20 @@ export function parseOutline(input: string, title?: string): Topic[] {
   return topics
 }
 export function entries(editor: Editor): Entry[] {
-  const shapes = editor.getCurrentPageShapes(),
-    dirs = new Map<string, string>()
+  return projectEntries(
+    editor.getCurrentPageShapes(),
+    (editor.snapshot() as any).excalidraw.files,
+  )
+}
+export function projectEntries(shapes: TLShape[], files: BinaryFiles): Entry[] {
   const byId = new Map(shapes.map((s) => [s.id, s]))
-  function folder(id: string): string {
-    if (dirs.has(id)) return dirs.get(id)!
-    const s = byId.get(id)
-    if (!s) return ''
-    const path =
-      folder(s.parentId) +
-      (safe(String(s.props.name || s.meta.workspaceName || '分组')) || '分组') +
-      '/'
-    dirs.set(id, path)
-    return path
-  }
-  const files = (editor.snapshot() as any).excalidraw.files
-  const used = new Set<string>()
-  return shapes.map((s) => {
+  const pending = new Map<string, Entry>()
+  for (const s of shapes) {
     const attachment = s.meta.attachment as
       { name?: string; text?: string; data?: string } | undefined
     let kind: Entry['kind'] = 'shape',
-      text = '',
+      text: string | undefined,
+      readText = () => '',
       data: string | undefined,
       name: string
     const labels: Record<string, string> = {
@@ -111,13 +106,15 @@ export function entries(editor: Editor): Entry[] {
     } else if (s.type === 'mindmap') {
       kind = 'map'
       const ts = s.props.topics as Topic[]
-      text = outlineText(ts)
+      readText = () => outlineText(ts)
       name =
         safe(ts.find((t) => t.parent === null)?.title || '思维导图') + '.md'
     } else if (s.type === 'note' || s.type === 'text') {
       kind = 'note'
-      text = textFromRichText(s.props.richText as any)
-      name = safe(text.split('\n')[0] || '便签') + '.md'
+      readText = () => textFromRichText(s.props.richText as any)
+      name = s.meta.workspaceName
+        ? String(s.meta.workspaceName)
+        : safe((text = readText()).split('\n', 1)[0] || '便签') + '.md'
     } else if (s.type === 'image') {
       kind = 'image'
       const asset = files[s.props.assetId as string]
@@ -133,21 +130,49 @@ export function entries(editor: Editor): Entry[] {
       data = attachment?.data
     } else {
       name = (labels[s.type] || s.type) + '.json'
-      text = JSON.stringify(s, null, 2)
+      readText = () => JSON.stringify({ type: s.type, props: s.props }, null, 2)
     }
     name = safe(String(s.meta.workspaceName || name)) || '文件'
-    let path = folder(s.parentId) + name
-    if (used.has(path)) {
-      const suffix = s.id.slice(-6)
-      path = path.replace(
+    if (name === '.' || name === '..') name = '_' + name
+    pending.set(s.id, {
+      id: s.id,
+      name,
+      path: '',
+      kind,
+      get text() {
+        return (text ??= readText())
+      },
+      data,
+      parent: s.parentId,
+    })
+  }
+  // Resolve duplicate names independently of paint order, including duplicate folder names.
+  const occupied = new Set<string>(),
+    nextNumber = new Map<string, number>()
+  const visiting = new Set<string>()
+  function assign(item: Entry): string {
+    if (item.path) return item.path
+    if (visiting.has(item.id)) throw Error('文件夹存在循环引用')
+    visiting.add(item.id)
+    const parent = pending.get(item.parent)
+    const prefix = parent?.kind === 'folder' ? assign(parent) + '/' : ''
+    const original = item.name
+    const base = prefix + original
+    let n = nextNumber.get(base) ?? 1
+    while (occupied.has(prefix + item.name)) {
+      item.name = original.replace(
         /(\.[^./]+)?$/,
-        (_m, ext) => ' · ' + suffix + (ext || ''),
+        (_m, ext) => ' · ' + ++n + (ext || ''),
       )
-      name = path.split('/').at(-1)!
     }
-    used.add(path)
-    return { id: s.id, path, name, kind, text, data, parent: s.parentId }
-  })
+    nextNumber.set(base, n)
+    occupied.add(prefix + item.name)
+    visiting.delete(item.id)
+    item.path = prefix + item.name
+    return item.path
+  }
+  for (const id of [...byId.keys()].sort()) assign(pending.get(id)!)
+  return [...pending.values()]
 }
 export function editEntry(editor: Editor, item: Entry, value: string) {
   const shape = editor.getShape(item.id)

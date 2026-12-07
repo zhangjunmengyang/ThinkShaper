@@ -164,3 +164,8 @@
     transition: none;
   }
 }
+.map-object[data-root-drag] { left: var(--moving-x) !important; top: var(--moving-y) !important; }
+.map-object[data-root-drag] .mind-map-topic {cursor:grabbing}
+.mind-map-topic[data-moving] {opacity:.68}
+[data-mind-map] .mind-map-topic[data-drop="inside"] .mind-map-face {fill:#e4dcf2;stroke:#79599c;stroke-width:2.5}
+.mind-map-insert {stroke:#79599c;stroke-width:3}

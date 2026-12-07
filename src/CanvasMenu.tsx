@@ -177,7 +177,21 @@ export function CanvasMenu({
           },
         ],
       }
-      show({ ...data, items: [...data.items, group] })
+      const arrange = {
+        id: 'arrange',
+        label: '导图图层',
+        children: [
+          ['bringForward', '上移一层'],
+          ['sendBackward', '下移一层'],
+          ['bringToFront', '置于顶层'],
+          ['sendToBack', '置于底层'],
+        ].map(([id, label]) => ({
+          id,
+          label,
+          run: () => editor.arrangeShape(data.shapeId, id),
+        })),
+      }
+      show({ ...data, items: [...data.items, arrange, group] })
     }
     function capture(e: MouseEvent) {
       point = { x: e.clientX, y: e.clientY }

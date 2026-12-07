@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Excalidraw } from '@excalidraw/excalidraw'
+import { Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { createWorkspaceTools } from './workspace-tools'
 import { CanvasMenu } from './CanvasMenu'
-import { FileText } from 'lucide-react'
+import { routeOccludedPointer } from './canvas/scene-planes.mjs'
 import { ExcalidrawEditor, type Editor } from './canvas/canvas-engine'
 import { MindMapLayer } from './canvas/MindMapLayer'
 import { CanvasPaperMaterial } from './canvas/CanvasPaperMaterial'
@@ -35,12 +36,20 @@ export function Canvas({
     if (!api || !ref.current) return
     const el = ref.current,
       ed = new ExcalidrawEditor(api, el)
-    let ready = false,
+    let hydrating = false,
+      ready = false,
       failed = false,
       disposed = false
     const init = () => {
-      if (ready || failed || disposed || api.getAppState().isLoading) return
-      ready = true
+      if (
+        ready ||
+        hydrating ||
+        failed ||
+        disposed ||
+        api.getAppState().isLoading
+      )
+        return
+      hydrating = true
       try {
         api.updateFrameRendering({ outline: false })
         api.updateScene({
@@ -55,13 +64,35 @@ export function Canvas({
           if (session.board.camera) ed.setCamera(session.board.camera)
           else if (ed.getCurrentPageShapes().length) ed.zoomToFit()
         } else if (example) sampleBoard(ed)
-        session.change({ snapshot: ed.snapshot(), camera: ed.getCamera() })
+        ready = true
+        hydrating = false
+        ed.documentStamp = hashElementsVersion(ed.elements)
+        if (!session.board.revision)
+          session.change({ snapshot: ed.snapshot(), camera: ed.getCamera() })
+        Object.assign(window, {
+          thinkshaper: {
+            workspace: (actor = 'Agent') =>
+              createWorkspaceTools(ed, session, actor),
+          },
+        })
         setEditor(ed)
         callbacks.current.onReady(ed)
       } catch (e) {
         failed = true
         ed.updateInstanceState({ isReadonly: true })
         callbacks.current.onError('画布打开失败，已保留原始文件。')
+      }
+    }
+    session.replace = (board) => {
+      if (!board.snapshot || disposed || !ready) return
+      hydrating = true
+      try {
+        const camera = ed.getCamera()
+        ed.load(board.snapshot)
+        ed.setCamera(camera)
+        ed.documentStamp = hashElementsVersion(ed.elements)
+      } finally {
+        hydrating = false
       }
     }
     const unsubscribe = api.onChange((elements, state, files) => {
@@ -71,16 +102,20 @@ export function Canvas({
     init()
     const save = ed.store.listen(
       () => {
-        if (ready && !failed) session.change({ snapshot: ed.snapshot() })
+        if (ready && !hydrating && !failed)
+          session.change({ snapshot: ed.snapshot() })
       },
       { scope: 'document' },
     )
     const view = ed.store.listen(
       () => {
-        if (ready && !failed) session.change({ camera: ed.getCamera() })
+        if (ready && !failed) session.rememberCamera(ed.getCamera())
       },
       { scope: 'session' },
     )
+    const occlusion = (event: Event) => routeOccludedPointer(el, event)
+    for (const type of ['pointerdown', 'contextmenu', 'dblclick'])
+      el.addEventListener(type, occlusion, true)
     const gestures = attachCanvasCardGestures(el, api, ed)
     const dbl = (event: MouseEvent) => {
       if (
@@ -104,10 +139,14 @@ export function Canvas({
     observer.observe(el)
     return () => {
       disposed = true
+      Reflect.deleteProperty(window, 'thinkshaper')
+      session.replace = () => {}
       unsubscribe()
       save()
       view()
       gestures()
+      for (const type of ['pointerdown', 'contextmenu', 'dblclick'])
+        el.removeEventListener(type, occlusion, true)
       observer.disconnect()
       el.removeEventListener('dblclick', dbl, true)
       ed.dispose()
@@ -150,25 +189,7 @@ export function Canvas({
               callbacks.current.onDocument(element.id)
           }
         }}
-        renderEmbeddable={(element) => {
-          const s = element.customData?.rightoo?.shape
-          if (s?.meta?.documentCard)
-            return (
-              <button
-                className="file-card"
-                data-file-card=""
-                data-shape-id={element.id}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => callbacks.current.onDocument(element.id)}
-              >
-                <FileText size={24} />
-                <span data-document-cover-title="">
-                  {s.meta.rightooSourceTitle || '文档'}
-                </span>
-              </button>
-            )
-          return <span />
-        }}
+        renderEmbeddable={() => <span data-card-placeholder="" />}
       />
       {editor && (
         <CanvasMenu
@@ -177,7 +198,12 @@ export function Canvas({
           onError={(msg) => callbacks.current.onError(msg)}
         />
       )}
-      {editor && <MindMapLayer editor={editor} />}
+      {editor && (
+        <MindMapLayer
+          editor={editor}
+          onFile={(id) => callbacks.current.onDocument(id)}
+        />
+      )}
       {editor && <CanvasNoteInk editor={editor} dark={false} />}
     </div>
   )

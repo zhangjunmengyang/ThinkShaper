@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { hashElementsVersion } from '@excalidraw/excalidraw'
 import type { Editor } from './canvas-engine'
 import { canvasPalette } from './canvas-palette'
-import { paintPaperShadows } from './canvas-paper-material.mjs'
+import { updateElevation } from './scene-planes.mjs'
 import { draggingPaperIds, PaperLift } from './canvas-paper-lift'
 import { paintCanvasRegions } from './canvas-region-material.mjs'
 
@@ -50,16 +50,14 @@ export function CanvasPaperMaterial({
         scale: state.zoom.value * ratio
       }
       const elements = api.getSceneElements()
-      const clipFrames = state.frameRendering.enabled && state.frameRendering.clip
       if (state.frameRendering.enabled) {
         paintCanvasRegions(context, elements, { ...projection, palette })
       }
-      paintPaperShadows(context, elements, {
-        ...projection,
-        ink,
-        lift: elevation.values,
-        clipFrames
-      })
+      if (elevation.moving || elevation.values.size || canvas.dataset.wasRaised) {
+        updateElevation(editor.getContainer(), elevation.values, ink)
+        if (elevation.values.size) canvas.dataset.wasRaised = '1'
+        else delete canvas.dataset.wasRaised
+      }
       if (elevation.moving) {
         schedule()
       }

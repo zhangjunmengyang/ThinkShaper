@@ -7,6 +7,8 @@ export type Editor = ExcalidrawEditor
 export class ExcalidrawEditor {
   constructor(api: ExcalidrawImperativeAPI, container: HTMLElement)
   api: ExcalidrawImperativeAPI
+  documentStamp?: number
+  disposed?: boolean
   revision: number
   elements: readonly ExcalidrawElement[]
   store: {
@@ -25,6 +27,7 @@ export class ExcalidrawEditor {
   user: { updateUserPreferences(value: Record<string, unknown>): void }
   fonts: { loadRequiredFontsForCurrentPage(): Promise<unknown> }
   receive(elements: readonly ExcalidrawElement[], state: AppState, files: BinaryFiles): void
+  arrangeShape(id: string, action: string): void
   getContainer(): HTMLElement
   getCurrentPageId(): TLPageId
   getPage(id: string): { id: string; name: string } | undefined
@@ -53,6 +56,7 @@ export class ExcalidrawEditor {
   squashToMark(id: string): void
   select(...ids: string[]): void
   setEditingShape(id: string): void
+  getPointInShapeSpace(shape: TLShape, point: { x: number; y: number }): { x: number; y: number }
   getCamera(): Camera
   setCamera(value: Camera, options?: { moving?: boolean }): void
   getZoomLevel(): number

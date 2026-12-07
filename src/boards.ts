@@ -1,9 +1,19 @@
+import {
+  boardFiles,
+  fileChanges,
+  mergeBoards,
+  equivalent,
+  type Conflict,
+  type FileVersion,
+} from './file-history'
 import { createNonSecureContextUuid as uuid } from './canvas/uuid'
 export type Camera = { x: number; y: number; z: number }
 export type Message = { role: 'user' | 'assistant'; text: string }
 export type Board = {
   id: string
   title: string
+  commitId?: string
+  conflicts?: Conflict[]
   revision: number
   updated: number
   snapshot?: Record<string, unknown>
@@ -19,13 +29,47 @@ export const newBoard = (title = '未命名画布'): Board => ({
 })
 type Summary = Pick<Board, 'id' | 'title' | 'updated'>
 const db = new Promise<IDBDatabase>((resolve, reject) => {
-  const req = indexedDB.open('thinkshaper-boards', 1)
+  const req = indexedDB.open('thinkshaper-boards', 3)
   req.onupgradeneeded = () => {
     for (const name of ['boards', 'index'])
-      req.result.createObjectStore(name, { keyPath: 'id' })
+      if (!req.result.objectStoreNames.contains(name))
+        req.result.createObjectStore(name, { keyPath: 'id' })
+    const createLog = (name: string) => {
+      const store = req.result.createObjectStore(name, {
+        keyPath: ['boardId', 'revision', 'id', 'action'],
+      })
+      store.createIndex('board', 'boardId')
+      store.createIndex('file', ['boardId', 'id'])
+      return store
+    }
+    const fresh = !req.result.objectStoreNames.contains('changes')
+    const journal = fresh
+      ? createLog('changes')
+      : req.transaction!.objectStore('changes')
+    const log = createLog('log')
+    const heads = req.result.createObjectStore('heads', {
+      keyPath: ['boardId', 'id'],
+    })
+    heads.createIndex('board', 'boardId')
+    if (!fresh) {
+      const scan = journal.openCursor()
+      scan.onsuccess = () => {
+        const cursor = scan.result
+        if (!cursor) return
+        const { value, ...meta } = cursor.value
+        log.put(meta)
+        if (meta.action !== '冲突稿') heads.put(meta)
+        cursor.continue()
+      }
+    }
   }
   req.onerror = () => reject(req.error)
-  req.onsuccess = () => resolve(req.result)
+  req.onblocked = () =>
+    window.dispatchEvent(new Event('thinkshaper-storage-blocked'))
+  req.onsuccess = () => {
+    req.result.onversionchange = () => req.result.close()
+    resolve(req.result)
+  }
 })
 async function read<T>(store: string, key?: string): Promise<T> {
   const database = await db
@@ -39,90 +83,342 @@ async function read<T>(store: string, key?: string): Promise<T> {
 export const listBoards = async () =>
   (await read<Summary[]>('index')).sort((a, b) => b.updated - a.updated)
 export const getBoard = (id: string) => read<Board | undefined>('boards', id)
-async function write(board: Board) {
+export type FileMeta = Omit<FileVersion, 'value'>
+export async function fileHead(
+  boardId: string,
+  id: string,
+): Promise<FileMeta | undefined> {
   const database = await db
-  return new Promise<void>((res, rej) => {
-    const tx = database.transaction(['boards', 'index'], 'readwrite')
-    const boards = tx.objectStore('boards')
-    const req = boards.get(board.id)
-    let conflict = false
-    req.onsuccess = () => {
-      if ((req.result?.revision ?? 0) !== board.revision - 1) {
-        conflict = true
-        tx.abort()
-        return
-      }
-      boards.put(board)
-      tx.objectStore('index').put({
-        id: board.id,
-        title: board.title,
-        updated: board.updated,
-      })
-    }
-    tx.oncomplete = () => res()
-    tx.onabort = () =>
-      rej(
-        new Error(
-          conflict
-            ? '另一窗口已修改此画布。请先导出当前副本。'
-            : '保存失败，请导出备份。',
-        ),
-      )
+  return new Promise((resolve, reject) => {
+    const r = database
+      .transaction('heads')
+      .objectStore('heads')
+      .get([boardId, id])
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
   })
 }
+export async function fileHistory(
+  boardId: string,
+  id?: string,
+  heads = false,
+): Promise<FileMeta[]> {
+  const database = await db
+  return new Promise((resolve, reject) => {
+    const store = database
+      .transaction(heads ? 'heads' : 'log')
+      .objectStore(heads ? 'heads' : 'log')
+    const req =
+      id && !heads
+        ? store.index('file').getAll([boardId, id])
+        : store.index('board').getAll(boardId)
+    req.onsuccess = () =>
+      resolve(
+        req.result.sort(
+          (a, b) => b.revision - a.revision || a.path.localeCompare(b.path),
+        ),
+      )
+    req.onerror = () => reject(req.error)
+  })
+}
+export async function readFileVersion(
+  row: FileMeta,
+): Promise<FileVersion | undefined> {
+  const database = await db
+  return new Promise((resolve, reject) => {
+    const r = database
+      .transaction('changes')
+      .objectStore('changes')
+      .get([row.boardId, row.revision, row.id, row.action])
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+  })
+}
+const channel =
+  typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('thinkshaper-board-updates')
+    : null
+class StaleFile extends Error {
+  constructor(readonly disk: Board) {
+    super('文件已变化，请重新读取后再修改')
+  }
+}
+async function write(
+  base: Board,
+  draft: Board,
+  actor: string,
+  commitId: string,
+  protectedWrite = false,
+) {
+  const database = await db
+  return new Promise<{ board: Board; merged: boolean }>((resolve, reject) => {
+    const tx = database.transaction(
+      ['boards', 'index', 'changes', 'log', 'heads'],
+      'readwrite',
+    )
+    const store = tx.objectStore('boards'),
+      journal = tx.objectStore('changes')
+    const record = (row: FileVersion) => {
+      const { value, ...meta } = row
+      journal.put(row)
+      tx.objectStore('log').put(meta)
+      if (meta.action !== '冲突稿') tx.objectStore('heads').put(meta)
+    }
+    const req = store.get(draft.id)
+    let result: Board,
+      merged = false,
+      failure: unknown
+    req.onsuccess = () => {
+      try {
+        const disk = req.result as Board | undefined
+        merged = Boolean(disk && disk.revision !== base.revision)
+        if (merged && protectedWrite && disk) {
+          const current = boardFiles(disk),
+            paths = new Map([...current].map(([id, f]) => [f.entry.path, id]))
+          for (const row of fileChanges(base, draft, actor)) {
+            if (
+              row.value &&
+              paths.has(row.path) &&
+              paths.get(row.path) !== row.id
+            )
+              throw new StaleFile(disk)
+            const test = tx.objectStore('heads').get([disk.id, row.id])
+            test.onsuccess = () => {
+              if (test.result?.revision > base.revision && !failure) {
+                failure = new StaleFile(disk)
+                tx.abort()
+              }
+            }
+          }
+        }
+        const candidate = merged
+          ? mergeBoards(base, draft, disk!, actor)
+          : draft
+        result = {
+          ...candidate,
+          revision: (disk?.revision ?? 0) + 1,
+          updated: Date.now(),
+          commitId,
+        }
+        // The first write after upgrading records the starting files, too.
+        if (disk && !disk.commitId)
+          for (const row of fileChanges(undefined, disk, '你')) record(row)
+        for (const row of fileChanges(disk, result, actor)) record(row)
+        for (const c of result.conflicts || [])
+          if (!disk?.conflicts?.some((old) => old.key === c.key))
+            record({
+              boardId: result.id,
+              revision: result.revision,
+              id: c.fileId,
+              action: '冲突稿',
+              path: c.path,
+              time: result.updated,
+              actor: c.actor,
+              value: c.draft,
+            })
+        store.put(result)
+        tx.objectStore('index').put({
+          id: result.id,
+          title: result.title,
+          updated: result.updated,
+          revision: result.revision,
+        })
+      } catch (e) {
+        failure = e
+        tx.abort()
+      }
+    }
+    tx.oncomplete = () => {
+      channel?.postMessage({ id: result.id, revision: result.revision })
+      resolve({ board: result, merged })
+    }
+    tx.onabort = () =>
+      reject(failure || tx.error || Error('保存失败，请导出备份。'))
+  })
+}
+const recoveryKey = (id: string) => 'thinkshaper-recovery:' + id
 export class BoardSession {
   board: Board
+  private base: Board
   private dirty = false
   private writing: Promise<void> | null = null
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private commitId?: string
+  private actor = '你'
+  private protectedWrite = false
+  private timer?: ReturnType<typeof setTimeout>
+  private startedAt = 0
   status = '已保存'
   notify = () => {}
+  replace = (_board: Board) => {}
   constructor(board: Board) {
-    this.board = board
+    this.board = this.base = board
+    try {
+      const camera = JSON.parse(
+        sessionStorage.getItem('thinkshaper-camera:' + board.id) || 'null',
+      )
+      if (
+        camera &&
+        [camera.x, camera.y, camera.z].every(Number.isFinite) &&
+        camera.z > 0
+      )
+        this.board = { ...board, camera }
+    } catch {}
+  }
+  listen() {
+    const changed = (e: MessageEvent) => {
+      if (e.data?.id === this.board.id && e.data.revision > this.base.revision)
+        void this.refresh().catch(() => {})
+    }
+    channel?.addEventListener('message', changed)
+    return () => channel?.removeEventListener('message', changed)
+  }
+  async refresh() {
+    if (this.dirty || this.writing) await this.flush()
+    const index = await read<{ revision?: number } | undefined>(
+      'index',
+      this.board.id,
+    )
+    if (!index || index.revision === this.base.revision) return
+    const disk = await getBoard(this.board.id)
+    if (
+      !this.dirty &&
+      !this.writing &&
+      disk &&
+      disk.revision > this.base.revision
+    ) {
+      this.base = disk
+      this.board = { ...disk, camera: this.board.camera }
+      this.replace(this.board)
+      this.notify()
+    }
+  }
+  rememberCamera(camera: Camera) {
+    const old = this.board.camera
+    if (old && old.x === camera.x && old.y === camera.y && old.z === camera.z)
+      return
+    this.board = { ...this.board, camera }
+    try {
+      sessionStorage.setItem(
+        'thinkshaper-camera:' + this.board.id,
+        JSON.stringify(camera),
+      )
+    } catch {}
+  }
+  checkpoint() {
+    if (this.dirty || this.writing) {
+      try {
+        sessionStorage.setItem(
+          recoveryKey(this.board.id),
+          JSON.stringify({
+            draft: this.board,
+            baseRevision: this.base.revision,
+            inFlight: this.commitId,
+          }),
+        )
+      } catch {}
+    }
+    return this.flush()
   }
   change(
-    patch: Partial<Pick<Board, 'title' | 'snapshot' | 'camera' | 'messages'>>,
+    patch: Partial<
+      Pick<Board, 'title' | 'snapshot' | 'camera' | 'messages' | 'conflicts'>
+    >,
   ) {
+    if (
+      !Object.entries(patch).some(
+        ([k, v]) => this.board[k as keyof Board] !== v,
+      )
+    )
+      return
     this.board = { ...this.board, ...patch }
     this.dirty = true
+    if (!this.startedAt) this.startedAt = performance.now()
     if (this.status !== '保存中') {
       this.status = '保存中'
       this.notify()
     }
-    if (!this.timer)
-      this.timer = setTimeout(() => {
-        this.timer = undefined
-        void this.flush().catch(() => {})
-      }, 100)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(
+      () => void this.flush().catch(() => {}),
+      Math.max(0, Math.min(350, 2000 - (performance.now() - this.startedAt))),
+    )
+  }
+  async asAuthor<T>(actor: string, work: () => T): Promise<T> {
+    this.actor = actor
+    this.protectedWrite = true
+    try {
+      const result = work()
+      await this.flush()
+      return result
+    } finally {
+      this.actor = '你'
+      this.protectedWrite = false
+    }
   }
   flush(): Promise<void> {
     clearTimeout(this.timer)
-    this.timer = undefined
+    this.startedAt = 0
     if (this.writing) return this.writing
     if (!this.dirty) return Promise.resolve()
     this.writing = (async () => {
       try {
         while (this.dirty) {
+          const draft = this.board
           this.dirty = false
-          const next = {
-            ...this.board,
-            revision: this.board.revision + 1,
-            updated: Date.now(),
+          this.commitId = uuid()
+          let saved: Board, merged: boolean
+          try {
+            ;({ board: saved, merged } = await write(
+              this.base,
+              draft,
+              this.actor,
+              this.commitId,
+              this.protectedWrite,
+            ))
+          } catch (e) {
+            if (e instanceof StaleFile) {
+              const current = this.board
+              this.base = e.disk
+              this.board = {
+                ...(this.dirty
+                  ? mergeBoards(draft, current, e.disk, '你')
+                  : e.disk),
+                camera: current.camera,
+              }
+              this.replace(this.board)
+            }
+            throw e
           }
-          await write(next)
-          this.board = {
-            ...this.board,
-            revision: next.revision,
-            updated: next.updated,
-          }
+          const camera = this.board.camera
+          this.base = saved
+          this.board = this.dirty
+            ? {
+                ...(merged
+                  ? mergeBoards(draft, this.board, saved, this.actor)
+                  : this.board),
+                revision: saved.revision,
+                commitId: saved.commitId,
+                updated: saved.updated,
+                camera,
+              }
+            : { ...saved, camera }
+          if (merged) this.replace(this.board)
         }
         this.status = '已保存'
+        try {
+          sessionStorage.removeItem(recoveryKey(this.board.id))
+        } catch {}
       } catch (e) {
-        this.dirty = true
-        this.status = e instanceof Error ? e.message : '保存失败'
+        if (e instanceof StaleFile)
+          this.status = this.dirty ? '保存中' : '已保存'
+        else {
+          this.dirty = true
+          this.status = e instanceof Error ? e.message : '保存失败'
+        }
         throw e
       } finally {
         this.writing = null
+        this.commitId = undefined
         this.notify()
       }
     })()
@@ -130,10 +426,44 @@ export class BoardSession {
   }
 }
 export async function initialBoard() {
-  const active = localStorage.getItem('thinkshaper-active')
+  const active =
+    sessionStorage.getItem('thinkshaper-active') ||
+    localStorage.getItem('thinkshaper-active')
   if (active) {
-    const board = await getBoard(active)
-    if (board) return board
+    const saved = await getBoard(active)
+    let backup
+    try {
+      backup = JSON.parse(sessionStorage.getItem(recoveryKey(active)) || 'null')
+    } catch {}
+    const draft = backup?.draft as Board | undefined
+    if (draft?.id === active) {
+      let result = saved
+      if (
+        !saved ||
+        !equivalent(
+          [draft.title, draft.messages, draft.snapshot, draft.conflicts],
+          [saved.title, saved.messages, saved.snapshot, saved.conflicts],
+        )
+      ) {
+        if (
+          (saved?.revision ?? 0) === backup.baseRevision ||
+          (backup.inFlight && saved?.commitId === backup.inFlight)
+        ) {
+          result = (await write(saved || draft, draft, '你', uuid())).board
+        } else {
+          const fork = {
+            ...draft,
+            id: uuid(),
+            revision: 0,
+            title: draft.title + '（恢复副本）',
+          }
+          result = (await write(fork, fork, '你', uuid())).board
+        }
+      }
+      sessionStorage.removeItem(recoveryKey(active))
+      if (result) return result
+    }
+    if (saved) return saved
   }
   const list = await listBoards()
   return (list[0] && (await getBoard(list[0].id))) || newBoard('体验设计手记')

@@ -6,6 +6,9 @@ import { elementGeometry, nativeOrigin } from './excalidraw-element-geometry.mjs
 export function sceneRecords(elements, groups, pageId) {
   const live = elements.filter((e) => !e.isDeleted)
   const byId = new Map(live.map((e) => [e.id, e]))
+  const labels = new Map(
+    live.filter((e) => e.customData?.rightooLabel).map((e) => [e.customData.rightooLabel, e])
+  )
   const pending = live.filter((e) => !e.containerId && !e.customData?.rightooLabel)
   const records = new Map()
   const groupIds = new Set(
@@ -84,7 +87,7 @@ export function sceneRecords(elements, groups, pageId) {
       e.type === 'text'
         ? e
         : (e.boundElements || []).map((b) => byId.get(b.id)).find((b) => b?.type === 'text') ||
-          live.find((label) => label.customData?.rightooLabel === id)
+          labels.get(id)
     if (label) {
       const text = label.originalText ?? label.text
       if (text !== textFromRichText(p.richText)) {

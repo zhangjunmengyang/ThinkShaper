@@ -1,112 +1,146 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  branchIds,
-  moveTopics,
-  type DropPosition,
-  type MapLayout,
-  type Topic
-} from './canvas-mind-map'
-
-type Point = { x: number; y: number }
-type Drop = { id: string; position: DropPosition }
-type Drag = { ids: Set<string>; dx: number; dy: number; drop: Drop | null }
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { branchIds, type Topic } from './canvas-mind-map'
+import { dropTargets, findDrop, dropBranches, type Drop } from './mind-map-drop'
+import type { Editor } from './canvas-engine'
 type Pointer = ReactPointerEvent<SVGElement>
-
+type Preview = { ids: Set<string>; dx: number; dy: number }
+type Gesture = {
+  pointer: number
+  start: DOMPoint
+  inverse: DOMMatrix
+  local: DOMPoint
+  selected: string[]
+  ids: Set<string>
+  root: boolean
+  moved: boolean
+  element: HTMLElement
+  x: number
+  y: number
+  angle: number
+  zoom: number
+  targets: ReturnType<typeof dropTargets>
+  hint: Drop | null
+}
 export function useMindMapDrag(
-  layout: MapLayout,
+  editor: Editor,
+  mapId: string,
   topics: Topic[],
-  commit: (next: Topic[]) => void,
-  moveRoot: (dx: number, dy: number) => void
+  angle: number,
+  onHint: (value: Drop | null) => void,
 ) {
-  const gesture = useRef<{
-    selected: string[]
-    pointer: number
-    start: Point
-    local: Point
-    ids: Set<string>
-    moved: boolean
-    matrix: DOMMatrix
-  } | null>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
+  const active = useRef<Gesture | null>(null)
+  const [drag, setDrag] = useState<Preview | null>(null)
   const start = (event: Pointer, selected: string[]) => {
-    if (gesture.current || event.button !== 0) {
-      return
-    }
-    const svg = event.currentTarget.ownerSVGElement
-    const matrix = svg?.getScreenCTM()?.inverse()
-    if (!matrix) {
-      return
-    }
-    const point = new DOMPoint(event.clientX, event.clientY)
-    gesture.current = {
-      selected,
+    if (active.current || event.button !== 0) return
+    const svg = event.currentTarget.ownerSVGElement,
+      element = svg?.closest<HTMLElement>('.map-object'),
+      matrix = svg?.getScreenCTM()
+    if (!element || !matrix) return
+    const start = new DOMPoint(event.clientX, event.clientY),
+      inverse = matrix.inverse(),
+      ids = branchIds(topics, selected)
+    const root = topics.some((n) => !n.parent && ids.has(n.id))
+    active.current = {
       pointer: event.pointerId,
-      start: point,
-      local: point.matrixTransform(matrix),
-      ids: branchIds(topics, selected),
+      start,
+      inverse,
+      local: start.matrixTransform(inverse),
+      selected,
+      ids,
+      root,
       moved: false,
-      matrix
+      element,
+      x: parseFloat(element.style.left),
+      y: parseFloat(element.style.top),
+      angle,
+      zoom: editor.getZoomLevel(),
+      targets: [],
+      hint: null,
     }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
-  function sample(event: Pointer): Drag | null {
-    const g = gesture.current
-    if (!g || g.pointer !== event.pointerId) {
-      return null
-    }
-    const point = new DOMPoint(event.clientX, event.clientY)
-    if (!g.moved && Math.hypot(point.x - g.start.x, point.y - g.start.y) < 4) {
-      return null
-    }
-    g.moved = true
-    const local = point.matrixTransform(g.matrix)
-    let drop: Drop | null = null
-    for (const box of layout.boxes) {
-      if (
-        box.hidden ||
-        g.ids.has(box.topic.id) ||
-        local.x < box.x - 8 ||
-        local.x > box.x + box.w + 8
-      ) {
-        continue
-      }
-      const dy = local.y - box.y
-      if (Math.abs(dy) > box.h / 2 + 6) {
-        continue
-      }
-      const position =
-        !box.topic.parent || Math.abs(dy) < box.h * 0.27 ? 'inside' : dy < 0 ? 'before' : 'after'
-      drop = { id: box.topic.id, position }
-      break
-    }
-    return { ids: g.ids, dx: local.x - g.local.x, dy: local.y - g.local.y, drop }
-  }
-  const move = (event: Pointer) => {
-    const next = sample(event)
-    if (next) {
-      setDrag(next)
-    }
-  }
-  const cancel = () => {
-    gesture.current = null
+  const clear = (g: Gesture) => {
+    g.element.style.removeProperty('--moving-x')
+    g.element.style.removeProperty('--moving-y')
+    g.element.removeAttribute('data-root-drag')
+    if (g.hint) onHint(null)
+    active.current = null
     setDrag(null)
   }
+  const cancel = (event?: Pointer) => {
+    const g = active.current
+    if (g && (!event || event.pointerId === g.pointer)) clear(g)
+  }
+  useEffect(() => {
+    const abort = () => cancel()
+    window.addEventListener('blur', abort)
+    const host = editor.getContainer()
+    host.addEventListener('wheel', abort, true)
+    return () => {
+      window.removeEventListener('blur', abort)
+      host.removeEventListener('wheel', abort, true)
+      if (active.current) clear(active.current)
+    }
+  }, [editor, mapId, onHint])
+  function sample(g: Gesture, event: Pointer) {
+    const p = new DOMPoint(event.clientX, event.clientY),
+      dx = p.x - g.start.x,
+      dy = p.y - g.start.y
+    if (!g.moved) {
+      if (Math.hypot(dx, dy) < 4) return false
+      g.moved = true
+      if (!g.root) g.targets = dropTargets(editor, mapId, g.ids)
+    }
+    if (g.root) {
+      g.element.dataset.rootDrag = ''
+      g.element.style.setProperty('--moving-x', g.x + dx / g.zoom + 'px')
+      g.element.style.setProperty('--moving-y', g.y + dy / g.zoom + 'px')
+    } else {
+      const local = p.matrixTransform(g.inverse)
+      setDrag({ ids: g.ids, dx: local.x - g.local.x, dy: local.y - g.local.y })
+      const hint = findDrop(g.targets, p, g.hint)
+      if (
+        hint?.mapId !== g.hint?.mapId ||
+        hint?.id !== g.hint?.id ||
+        hint?.position !== g.hint?.position
+      ) {
+        g.hint = hint
+        onHint(hint)
+      }
+    }
+    return true
+  }
+  const move = (event: Pointer) => {
+    const g = active.current
+    if (g?.pointer === event.pointerId) sample(g, event)
+  }
   const end = (event: Pointer) => {
-    const g = gesture.current
-    if (!g || g.pointer !== event.pointerId) {
-      return
-    }
-    const last = sample(event)
-    cancel()
-    if (!last) {
-      return
-    }
-    if (g.ids.has(layout.boxes[0].topic.id)) {
-      moveRoot(event.clientX - g.start.x, event.clientY - g.start.y)
-    } else if (last.drop) {
-      commit(
-        moveTopics(topics, g.selected, layout.byId.get(last.drop.id)!.topic, last.drop.position)
-      )
+    const g = active.current
+    if (!g || g.pointer !== event.pointerId) return
+    try {
+      if (!sample(g, event)) return
+      if (g.root) {
+        const s = editor.getShape(mapId)
+        if (!s || s.isLocked || editor.getInstanceState().isReadonly) return
+        const dx = (event.clientX - g.start.x) / g.zoom,
+          dy = (event.clientY - g.start.y) / g.zoom,
+          a = g.angle - s.rotation
+        editor.updateShape({
+          id: s.id,
+          type: s.type,
+          x: s.x + dx * Math.cos(a) + dy * Math.sin(a),
+          y: s.y + dy * Math.cos(a) - dx * Math.sin(a),
+        })
+      } else if (g.hint) {
+        dropBranches(editor, mapId, g.selected, g.hint)
+      }
+    } finally {
+      clear(g)
     }
   }
   return { drag, start, move, end, cancel }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -12,6 +12,7 @@ import {
 import type { BoardSession, Message } from './boards'
 import type { Editor } from './canvas/canvas-engine'
 import { entries } from './files'
+import { createWorkspaceTools } from './workspace-tools'
 import { addNote } from './canvas-commands'
 export function Conversation({
   session,
@@ -34,6 +35,11 @@ export function Conversation({
   const [mode, setMode] = useState<'notes' | 'chat'>('chat')
   const bottom = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null)
+  const tools = useMemo(
+    () => (editor ? createWorkspaceTools(editor, session, '画布助手') : null),
+    [editor, session],
+  )
+  const sending = useRef(false)
   const items = editor ? entries(editor) : [],
     mention = items.find((i) => i.id === refId)
   useEffect(() => {
@@ -44,49 +50,81 @@ export function Conversation({
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [history.length])
-  function send(text = draft) {
-    if (!editor || !text.trim()) return
-    const value = text.trim(),
-      files = entries(editor),
-      chosen = files.find((f) => f.id === refId)
-    let answer = ''
-    if (mode === 'notes') {
-      addNote(
-        editor,
-        editor.getViewportPageBounds().center,
-        value,
-        'yellow',
-        false,
-      )
-      answer = '已作为便签放入画布。'
-    } else if (chosen) {
-      answer =
-        chosen.name +
-        '\n' +
-        (chosen.text.slice(0, 1600) ||
-          '此文件包含一个原始附件，可以在画布文件夹中打开。')
-    } else if (/文件|资料清单/.test(value))
-      answer =
-        files.map((f) => '· ' + f.path).join('\n') || '当前画布还是空的。'
-    else if (/大纲|有哪些主题/.test(value))
-      answer =
-        files
-          .filter((f) => f.kind === 'map')
-          .map((f) => f.text)
-          .join('\n\n') || '画布中还没有思维导图。'
-    else
-      answer =
-        '这条问题已保存在当前画布。Pi 尚未接入，暂时可以读取引用文件、查看大纲，或将想法保存为便签。'
-    const messages: Message[] = [
-      ...history,
-      { role: 'user', text: (chosen ? '@' + chosen.name + '  ' : '') + value },
-      { role: 'assistant', text: answer },
-    ]
-    session.change({ messages })
-    render((n) => n + 1)
-    setDraft('')
-    setRefId('')
-    setRefs(false)
+  async function send(text = draft) {
+    if (!editor || !tools || !text.trim() || sending.current) return
+    sending.current = true
+    try {
+      const value = text.trim(),
+        files = entries(editor),
+        chosen = files.find((f) => f.id === refId)
+      let answer = ''
+      if (mode === 'notes') {
+        addNote(
+          editor,
+          editor.getViewportPageBounds().center,
+          value,
+          'yellow',
+          false,
+        )
+        answer = '已作为便签放入画布。'
+      } else if (chosen) {
+        const result = await tools.read({ path: chosen.id })
+        answer =
+          chosen.name +
+          '\n' +
+          ('content' in result && result.content
+            ? result.content + (result.nextOffset !== null ? '…' : '')
+            : '可在画布文件夹中打开原件。')
+      } else if (/文件|资料清单/.test(value)) {
+        const result = await tools.list()
+        answer =
+          result.items.map((f) => '· ' + f.path).join('\n') +
+            (result.next ? '\n其余文件可在画布文件夹中展开。' : '') ||
+          '当前画布还是空的。'
+      } else if (/大纲|有哪些主题/.test(value)) {
+        const result = await tools.list({ kind: 'map' })
+        const first = result.items[0]
+        if (first) {
+          const outline = await tools.read({
+            path: first.ref,
+            scope: 'outline',
+          })
+          answer =
+            first.path +
+            '\n' +
+            ('items' in outline
+              ? outline.items.map((t) => '· ' + t.title).join('\n')
+              : '')
+        } else answer = '画布中还没有思维导图。'
+      } else
+        answer =
+          '这条问题已保存在当前画布。Pi 尚未接入，暂时可以读取引用文件、查看大纲，或将想法保存为便签。'
+      const messages: Message[] = [
+        ...session.board.messages,
+        {
+          role: 'user',
+          text: (chosen ? '@' + chosen.name + '  ' : '') + value,
+        },
+        { role: 'assistant', text: answer },
+      ]
+      session.change({ messages })
+      render((n) => n + 1)
+      setDraft('')
+      setRefId('')
+      setRefs(false)
+    } catch (e) {
+      session.change({
+        messages: [
+          ...session.board.messages,
+          {
+            role: 'assistant',
+            text: e instanceof Error ? e.message : '文件读取失败',
+          },
+        ],
+      })
+    } finally {
+      sending.current = false
+    }
   }
   return (
     <aside className="conversation floating" aria-label="画布对话">
