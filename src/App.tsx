@@ -2,9 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Layers3,
   ChevronDown,
+  ChevronRight,
   Plus,
   FolderOpen,
-  BookOpen, Terminal,
+  Terminal,
   FileInput,
   MessagesSquare,
   Sparkles,
@@ -14,15 +15,36 @@ import {
   LayoutGrid,
   Copy,
 } from 'lucide-react'
+import { CaptureSpace, inbox, type Clip } from './CaptureSpace'
+import {
+  WorkspaceShell,
+  ProductNavigation,
+  SkillsNavigation,
+} from './WorkspaceShell'
+import {
+  capturePath,
+  collectionRequest,
+  placeCapture,
+  type Capture,
+  type CaptureKind,
+} from './collection'
 import { useLocalAgent } from './use-local-agent'
 import { useCanvasAgent } from './use-canvas-agent'
 import { ViewControls } from './ViewControls'
 import { Canvas } from './Canvas'
+import { CanvasBackground, defaultBackground } from './CanvasBackground'
 import {
   BoardSession,
   initialBoard,
   newBoard,
-  getBoard,
+  ensureStarterProject,
+  listProjects,
+  listBoards,
+  createEmptyProject,
+  saveProject,
+  persistNewCanvas,
+  projectIdOf,
+  type ShapeProject,
   readBoardFile,
   type Board,
 } from './boards'
@@ -38,7 +60,9 @@ import type { Editor } from './canvas/canvas-engine'
 import { canvasPalette } from './canvas/canvas-palette'
 import { prepareCanvasSnapshot } from './canvas/excalidraw-persistence.mjs'
 import { cleanDescription, descriptionLimit } from './files'
-import { Library, templates } from './Library'
+import { templates } from './Library'
+import { ShapeSpace, CanvasPicker, type Catalog } from './ShapeSpace'
+import './shape-space.css'
 import { SkillsPanel, type CanvasSkill } from './SkillsPanel'
 import { LocalAgentPanel } from './LocalAgentPanel'
 import { Conversation } from './Conversation'
@@ -52,10 +76,45 @@ import {
   type DrawingTool,
 } from './ComponentRail'
 import { placeDrawing, type Point } from './canvas-commands'
-const ObjectDocument = lazy(() => import('./ObjectDocument').then(m => ({ default: m.ObjectDocument })))
-type Panel = 'chat' | 'files' | 'skills' | 'terminal' | null
-type Modal = 'library' | 'intake' | 'rename' | 'create' | null
+const ObjectDocument = lazy(() =>
+  import('./ObjectDocument').then((m) => ({ default: m.ObjectDocument })),
+)
+type Panel = 'chat' | 'files' | 'terminal' | null
+type Modal =
+  | 'createProject'
+  | 'editProject'
+  | 'intake'
+  | 'rename'
+  | 'create'
+  | null
 type Tool = DrawingTool | 'selection' | 'hand'
+type Section = 'overview' | 'project' | 'canvas' | 'skills' | CaptureKind
+function readRoute(): { section: Section; id?: string } {
+  const [page, id] = location.hash.slice(1).split('/')
+  if (page === 'canvas') return { section: 'canvas', id }
+  if (page === 'shape')
+    return id ? { section: 'project', id } : { section: 'overview' }
+  if (page === 'thought' || page === 'find' || page === 'skills')
+    return { section: page }
+  return { section: 'thought' }
+}
+async function catalogData(): Promise<Catalog> {
+  const [projects, boards] = await Promise.all([listProjects(), listBoards()])
+  if (!projects.length) {
+    await ensureStarterProject()
+    return catalogData()
+  }
+  const recent = new Map<string, number>()
+  for (const b of boards)
+    if (!recent.has(projectIdOf(b))) recent.set(projectIdOf(b), b.updated)
+  return {
+    projects: projects.sort(
+      (a, b) =>
+        (recent.get(b.id) || b.created) - (recent.get(a.id) || a.created),
+    ),
+    boards,
+  }
+}
 function IconButton({
   label,
   active,
@@ -89,6 +148,74 @@ export function App() {
     ),
     [modal, setModal] = useState<Modal>(null),
     [menu, setMenu] = useState<'board' | null>(null)
+  const [clip, setClip] = useState<Clip | undefined>(() => {
+    const params = new URLSearchParams(window.location.search)
+    const url = params.get('clip')
+    if (!url || !/^https?:\/\//i.test(url)) return
+    return { url, title: params.get('title')?.slice(0, 240) || '' }
+  })
+  const [section, updateSection] = useState<Section>(() =>
+    clip ? 'find' : readRoute().section,
+  )
+  const [projectId, selectProject] = useState(() =>
+    readRoute().section === 'project' ? readRoute().id : undefined,
+  )
+  const [catalog, setCatalog] = useState<Catalog>({ projects: [], boards: [] })
+  const [destination, setDestination] = useState<{
+    title: string
+    owner?: string
+    catalog: Catalog
+    done: (id?: string) => void
+  } | null>(null)
+  const owner =
+    session && catalog.projects.find((p) => p.id === projectIdOf(session.board))
+  const defaultProject = owner || catalog.projects[0]
+  const project = catalog.projects.find((p) => p.id === projectId)
+  function setSection(next: Section, id?: string, replace = false) {
+    if (next === 'project') selectProject(id)
+    updateSection(next)
+    const page =
+      next === 'overview'
+        ? 'shape'
+        : next === 'project'
+          ? 'shape/' + id
+          : next === 'canvas'
+            ? 'canvas/' + (id || activeSession.current?.board.id || '')
+            : next
+    if (next === 'thought' && !location.hash) return
+    if (location.hash !== '#' + page)
+      history[replace ? 'replaceState' : 'pushState'](null, '', '#' + page)
+  }
+  const [scope, setScope] = useState(() =>
+    clip ? inbox : sessionStorage.getItem('thinkshaper-scope') || inbox,
+  )
+  const [thoughtScope, setThoughtScope] = useState(
+    () =>
+      sessionStorage.getItem('thinkshaper-thought-scope') ||
+      (readRoute().section === 'thought'
+        ? sessionStorage.getItem('thinkshaper-scope')
+        : null) ||
+      inbox,
+  )
+  useEffect(() => {
+    sessionStorage.setItem('thinkshaper-thought-scope', thoughtScope)
+  }, [thoughtScope])
+  const [captureId, setCaptureId] = useState<string | null>(null)
+  const mounted = useRef<((ed: Editor) => void) | null>(null)
+  const activeSession = useRef(session)
+  activeSession.current = session
+  const isCanvas = section === 'canvas'
+  useEffect(() => {
+    sessionStorage.setItem('thinkshaper-scope', scope)
+  }, [section, scope])
+  useEffect(() => {
+    if (!clip) return
+    const url = new URL(location.href)
+    url.searchParams.delete('clip')
+    url.searchParams.delete('title')
+    url.hash = 'find'
+    history.replaceState(null, '', url)
+  }, [clip])
   const [tool, setTool] = useState<Tool>('selection'),
     [count, setCount] = useState(0),
     [chosen, setChosen] = useState<string[]>([]),
@@ -102,9 +229,17 @@ export function App() {
     [, refresh] = useState(0)
   const [reading, setReading] = useState<DocumentTarget | null>(null)
   const readObject = useCallback((id: string, topic?: string) => {
-    setReading({ id: id.startsWith('shape:') ? id : 'shape:' + id, topic, canvas: true })
+    setReading({
+      id: id.startsWith('shape:') ? id : 'shape:' + id,
+      topic,
+      canvas: true,
+    })
   }, [])
-  const [skillChoice,setSkillChoice] = useState<{board:string; conversation:string; skill:CanvasSkill} | null>(null)
+  const [skillChoice, setSkillChoice] = useState<{
+    board: string
+    conversation: string
+    skill: CanvasSkill
+  } | null>(null)
   const agent = useCanvasAgent(editor, session)
   const localAgent = useLocalAgent(editor, session)
   const fileAt = useRef<Point | undefined>(undefined)
@@ -124,15 +259,35 @@ export function App() {
     const blocked = () =>
       setFatal('另一个窗口仍打开着旧版画布。刷新那个窗口即可继续。')
     window.addEventListener('thinkshaper-storage-blocked', blocked)
-    void initialBoard()
-      .then((b) => {
-        setFatal('')
-        setExample(!b.snapshot)
-        setSession(new BoardSession(b))
-      })
-      .catch(() =>
-        setFatal('无法打开浏览器存储。请允许此站点使用本地存储后重新加载。'),
+    const route = readRoute()
+    async function boot() {
+      const entries = await catalogData()
+      setCatalog(entries)
+      setFatal('')
+      if (
+        route.section === 'project' &&
+        !entries.projects.some((p) => p.id === route.id)
       )
+        setSection('overview', undefined, true)
+      if (!clip && route.section === 'canvas') {
+        if (
+          route.id &&
+          !entries.boards.some((b) => b.id === route.id) &&
+          !sessionStorage.getItem('thinkshaper-recovery:' + route.id)
+        ) {
+          setSection('overview', undefined, true)
+          notify('此设备上找不到这一页')
+          return
+        }
+        const b = await initialBoard(route.id)
+        setExample(!b.snapshot && !!b.sample)
+        setSession(new BoardSession(b))
+        setSection('canvas', b.id, true)
+      }
+    }
+    void boot().catch(() =>
+      setFatal('无法打开浏览器存储。请允许此站点使用本地存储后重新加载。'),
+    )
     return () => {
       window.removeEventListener('thinkshaper-storage-blocked', blocked)
       clearTimeout(timer.current)
@@ -174,6 +329,10 @@ export function App() {
   }, [session, notify])
   const ready = useCallback((ed: Editor | null) => {
     setEditor(ed)
+    if (ed && mounted.current) {
+      mounted.current(ed)
+      mounted.current = null
+    }
     if (ed && seed.current !== undefined) {
       const tpl = templates[seed.current]
       seed.current = undefined
@@ -213,6 +372,11 @@ export function App() {
       stopSelection()
     }
   }, [editor])
+  const fileShortcut = useRef(() => {})
+  fileShortcut.current = () =>
+    run(async () => {
+      await switchBoard(session?.board || (await initialBoard()))
+    })
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -226,6 +390,7 @@ export function App() {
         e.key.toLowerCase() === 'f'
       ) {
         e.preventDefault()
+        fileShortcut.current()
         setPanel('files')
         setMenu(null)
       }
@@ -246,14 +411,172 @@ export function App() {
     setMenu(null)
   }
   async function switchBoard(b: Board, i?: number) {
-    if (!session) return
-    await session.flush()
-    seed.current = i
-    setEditor(null)
-    setExample(false)
+    await session?.flush()
+    if (!catalog.projects.some((p) => p.id === projectIdOf(b)))
+      setCatalog(await catalogData())
+    const next = b.id === session?.board.id ? session : new BoardSession(b)
+    if (next !== session) {
+      seed.current = i
+      setEditor(null)
+      setExample(!b.snapshot && !!b.sample)
+      activeSession.current = next
+      setSession(next)
+    }
     setReading(null)
+    setFocus(false)
     closeOverlays()
-    setSession(new BoardSession(b))
+    setSection('canvas', b.id)
+    return next
+  }
+  async function openCanvas(id: string) {
+    const board =
+      session?.board.id === id ? session.board : await initialBoard(id)
+    return switchBoard(board)
+  }
+  async function copyCanvas(board: Board) {
+    if (!owner) return
+    await switchBoard(await persistNewCanvas(board, owner.id))
+  }
+  function navigate(next: Section, id?: string) {
+    closeOverlays()
+    setReading(null)
+    setFocus(false)
+    setDragging(false)
+    setCaptureId(null)
+    setClip(undefined)
+    if (next === 'find' && (isCanvas || section === 'project'))
+      setScope((isCanvas ? owner : project)?.id || inbox)
+    if (next === 'overview' || next === 'project') {
+      run(async () => {
+        await session?.flush()
+        setCatalog(await catalogData())
+      })
+    }
+    setSection(next, id)
+  }
+  const followLocation = useRef(() => {})
+  followLocation.current = () => {
+    const route = readRoute()
+    destination?.done()
+    setDestination(null)
+    if (route.section === 'canvas')
+      run(async () => {
+        if (route.id) await openCanvas(route.id)
+        else await switchBoard(await initialBoard())
+      })
+    else navigate(route.section, route.id)
+  }
+  useEffect(() => {
+    const back = () => followLocation.current()
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  useEffect(() => {
+    if (section !== 'overview' && section !== 'project') return
+    const reload = () => {
+      void catalogData()
+        .then(setCatalog)
+        .catch(() => notify('读取画布列表失败'))
+    }
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [section, notify])
+  async function chooseDestination(title: string, ownerId?: string) {
+    const entries = await catalogData()
+    const choices = entries.boards.filter(
+      (b) => !ownerId || ownerId === projectIdOf(b),
+    )
+    if (!choices.length) throw Error('请先在这张画布中新建画布页')
+    if (choices.length === 1) return choices[0].id
+    return new Promise<string | undefined>((resolve) =>
+      setDestination({
+        title,
+        owner: ownerId,
+        catalog: entries,
+        done: resolve,
+      }),
+    )
+  }
+  function finishDestination(id?: string) {
+    destination?.done(id)
+    setDestination(null)
+  }
+  async function useSkill(skill: CanvasSkill) {
+    const id = await chooseDestination('选择使用技能的画布页')
+    if (!id) return
+    const next = await openCanvas(id)
+    setSkillChoice({ board: id, conversation: next.activeConversation, skill })
+    setPanel('chat')
+  }
+  async function putOnCanvas(item: Capture) {
+    if (item.scope === inbox) throw Error('请先选择所属画布')
+    const target =
+      isCanvas && session && item.scope === owner?.id
+        ? session.board.id
+        : await chooseDestination('选择目标画布页', item.scope)
+    if (!target) return
+    item = await collectionRequest<Capture>(capturePath(item.id, item.scope))
+    const board = await initialBoard(target)
+    if (!board || projectIdOf(board) !== item.scope)
+      throw Error('没有找到目标画布页')
+    let ed = editor
+    if (!ed || target !== session?.board.id) {
+      const ready = new Promise<Editor>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          mounted.current = null
+          reject(Error('打开画布页超时，请重试'))
+        }, 10000)
+        mounted.current = (e) => {
+          clearTimeout(timeout)
+          resolve(e)
+        }
+      })
+      await switchBoard(board)
+      ed = await ready
+    } else setSection('canvas', target)
+    if (ed.getInstanceState().isReadonly) throw Error('当前画布页只读')
+    const bounds = ed.getCurrentPageBounds(),
+      center = ed.getViewportPageBounds().center
+    const id = await placeCapture(
+      ed,
+      item,
+      bounds ? { x: bounds.maxX + 150, y: center.y } : center,
+    )
+    const targetSession = activeSession.current
+    if (targetSession?.board.id !== target)
+      throw Error('当前画布页已切换，请重试')
+    targetSession.change({ snapshot: ed.snapshot() })
+    await targetSession.flush()
+    setReading(null)
+    setPanel(null)
+    setCaptureId(null)
+    setClip(undefined)
+    requestAnimationFrame(() => {
+      ed.select(id)
+      focusShapes(ed, [id])
+    })
+  }
+  function openSource(id: string) {
+    if (!session) return
+    const project = projectIdOf(session.board)
+    run(async () => {
+      const source = await collectionRequest<Capture>(capturePath(id, project))
+      if (
+        !activeSession.current ||
+        projectIdOf(activeSession.current.board) !== project
+      )
+        return
+      navigate(source.kind)
+      if (source.kind === 'thought') setThoughtScope(project)
+      else setScope(project)
+      setCaptureId(id)
+    })
+  }
+  function showProjectFinds() {
+    if (!session) return
+    navigate('find')
+    setScope(projectIdOf(session.board))
+    setCaptureId(null)
   }
   const run = (work: () => void | Promise<void>) => {
     void Promise.resolve()
@@ -262,18 +585,49 @@ export function App() {
   }
   function createDialog(i?: number) {
     setTemplateIndex(i)
-    setRename(i === undefined ? '未命名画布' : templates[i].name)
+    setRename(i === undefined ? '未命名画布页' : templates[i].name)
     setPurpose(i === undefined ? '' : templates[i].description)
     setMenu(null)
     setModal('create')
   }
-  function openLibrary() {
-    setMenu(null)
-    if (session)
-      run(async () => {
-        await session.flush()
-        setModal('library')
-      })
+  function projectDialog(edit = false) {
+    setRename(edit ? project?.title || '' : '')
+    setPurpose(edit ? project?.description || '' : '')
+    setModal(edit ? 'editProject' : 'createProject')
+  }
+  const [submitting, setSubmitting] = useState(false)
+  const projectForm = modal === 'createProject' || modal === 'editProject'
+  async function submitMetadata() {
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      await storeMetadata()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  async function storeMetadata() {
+    const title = rename.trim(),
+      description = cleanDescription(purpose)
+    if (!title) return
+    if (projectForm) {
+      const next =
+        modal === 'editProject' && project
+          ? { ...project, title, description }
+          : await createEmptyProject(title, description)
+      if (modal === 'editProject') await saveProject(next)
+      setCatalog(await catalogData())
+      navigate('project', next.id)
+    } else if (modal === 'create') {
+      const id = (section === 'project' ? project : owner)?.id
+      if (!id) throw Error('请先选择画布')
+      const board = await persistNewCanvas(newBoard(title, description), id)
+      await switchBoard(board, templateIndex)
+    } else if (session) {
+      session.change({ title, description })
+      await session.flush()
+      closeOverlays()
+    }
   }
   function openPanel(next: Panel) {
     setPanel((current) => (current === next ? null : next))
@@ -333,9 +687,24 @@ export function App() {
   async function openFile(file: File) {
     if (!editor) return
     const b = readBoardFile(await file.text(), file.name)
-    prepareCanvasSnapshot(b.snapshot as any, canvasPalette(editor, 'light'))
-    await switchBoard(b)
-    notify('画布已导入')
+    const prepared = prepareCanvasSnapshot(
+      b.snapshot as any,
+      canvasPalette(editor, 'light'),
+    )
+    b.snapshot = {
+      excalidraw: {
+        version: 1,
+        pageId: prepared.pageId,
+        pages: prepared.pages,
+        scenes: prepared.pageScenes,
+        files: prepared.files,
+      },
+      ...(prepared.legacySnapshot
+        ? { legacySnapshot: prepared.legacySnapshot }
+        : {}),
+    }
+    await copyCanvas(b)
+    notify('画布页已导入')
   }
   const showIntake = () => {
     setIntakeAt(undefined)
@@ -364,7 +733,12 @@ export function App() {
       case 'file':
         fileAt.current = at
         if (filesInput.current) {
-          filesInput.current.accept = item === 'image' ? 'image/*' : item === 'video' ? 'video/*,.mov,.m4v' : ''
+          filesInput.current.accept =
+            item === 'image'
+              ? 'image/*'
+              : item === 'video'
+                ? 'video/*,.mov,.m4v'
+                : ''
           filesInput.current.click()
         }
         break
@@ -385,25 +759,35 @@ export function App() {
     }
   }
   const openDocument = useCallback((id: string) => {
-    setReading({id: id.startsWith('shape:') ? id : 'shape:' + id})
+    setReading({ id: id.startsWith('shape:') ? id : 'shape:' + id })
     setMenu(null)
     setModal(null)
   }, [])
   return (
     <div
+      data-section={section}
       className={'workspace' + (focus ? ' focus-mode' : '')}
       onPasteCapture={(e) => {
-        if (!editor || reading || modal || !(e.target instanceof Element) ||
+        if (
+          !isCanvas ||
+          !editor ||
+          reading ||
+          modal ||
+          !(e.target instanceof Element) ||
           !e.target.closest('.canvas-engine,.empty-board') ||
-          e.target.closest('input,textarea,[contenteditable=true]')) return
-        const media = Array.from(e.clipboardData.files).filter(file => /^(image|video)\//.test(file.type))
+          e.target.closest('input,textarea,[contenteditable=true]')
+        )
+          return
+        const media = Array.from(e.clipboardData.files).filter((file) =>
+          /^(image|video)\//.test(file.type),
+        )
         if (!media.length) return
         e.preventDefault()
         e.stopPropagation()
         run(() => attach(media))
       }}
       onDragOver={(e) => {
-        if (reading || modal) return
+        if (!isCanvas || reading || modal) return
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
           setDragging(true)
@@ -414,7 +798,8 @@ export function App() {
           setDragging(false)
       }}
       onDropCapture={(e) => {
-        if (reading || modal || !e.dataTransfer.files.length) return
+        if (!isCanvas || reading || modal || !e.dataTransfer.files.length)
+          return
         e.preventDefault()
         e.stopPropagation()
         setDragging(false)
@@ -432,7 +817,9 @@ export function App() {
         <Canvas
           key={session.board.id}
           session={session}
+          backgroundColor={session.board.backgroundColor ?? defaultBackground}
           example={example}
+          inactive={!isCanvas}
           onReady={ready}
           onDocument={openDocument}
           onRead={readObject}
@@ -444,76 +831,161 @@ export function App() {
           {fatal}
         </div>
       )}
-      {!editor && !fatal && (
+      {(!catalog.projects.length || (isCanvas && !editor)) && !fatal && (
         <div className="boot" role="status">
-          正在打开画布…
+          {isCanvas ? '正在打开画布页…' : '正在打开工作空间…'}
         </div>
       )}
-      <div className="top-left" data-popover>
-        <button
-          className="board-title floating"
-          aria-expanded={menu === 'board'}
-          onClick={() => setMenu(menu === 'board' ? null : 'board')}
+      {!isCanvas && defaultProject && (
+        <WorkspaceShell
+          section={section}
+          navigate={navigate}
+          thought={{
+            projects: catalog.projects,
+            scope: thoughtScope,
+            setScope: setThoughtScope,
+            detail: captureId,
+            setDetail: setCaptureId,
+            placed: putOnCanvas,
+            onCreateProject: async (name) => {
+              const created = await createEmptyProject(name)
+              setCatalog(await catalogData())
+              return created.id
+            },
+          }}
         >
-          <span className="brand" aria-hidden="true">
-            <Layers3 />
-          </span>
-          <span className="wordmark">ThinkShaper</span>
-          <i />
-          <b>{session?.board.title || '画布'}</b>
-          <ChevronDown size={13} />
-        </button>
-        {menu === 'board' && session && (
-          <div className="menu floating">
-            <small>当前画布</small>
-            <button onClick={openLibrary}>
-              <LayoutGrid />
-              我的画布
-            </button>
-            <button onClick={() => createDialog()}>
-              <Plus />
-              新建空白画布
-            </button>
+          {section === 'find' && defaultProject && (
+            <CaptureSpace
+              key={section}
+              scope={scope}
+              setScope={setScope}
+              current={defaultProject}
+              detail={captureId}
+              setDetail={setCaptureId}
+              clip={clip}
+              clearClip={() => setClip(undefined)}
+              placed={putOnCanvas}
+            />
+          )}
+          {catalog.projects.length > 0 &&
+            (section === 'overview' || (section === 'project' && project)) && (
+              <ShapeSpace
+                key={section === 'project' ? project?.id : 'overview'}
+                catalog={catalog}
+                project={section === 'project' ? project : undefined}
+                overview={() => navigate('overview')}
+                openProject={(p) => navigate('project', p.id)}
+                openCanvas={(id) =>
+                  run(async () => {
+                    await openCanvas(id)
+                  })
+                }
+                createProject={() => projectDialog()}
+                createCanvas={() => createDialog()}
+                editProject={() => projectDialog(true)}
+                showFinds={() => navigate('find')}
+              />
+            )}
+          {section === 'skills' && (
+            <SkillsPanel onUse={(skill) => run(() => useSkill(skill))} />
+          )}
+        </WorkspaceShell>
+      )}
+      {isCanvas && (
+        <div className="top-left" data-popover>
+          <div className="board-title floating">
             <button
-              onClick={() => {
-                setRename(session.board.title)
-                setPurpose(session.board.description || '')
-                setModal('rename')
-                setMenu(null)
-              }}
+              className="brand-link"
+              aria-label="返回画布总览"
+              onClick={() => navigate('overview')}
             >
-              <FilePenLine />
-              名称与描述
+              <span className="brand" aria-hidden="true">
+                <Layers3 />
+              </span>
+              <span className="wordmark">ThinkShaper</span>
             </button>
+            <i />
             <button
-              onClick={() =>
-                run(() =>
-                  switchBoard({
-                    ...session.board,
-                    id: newBoard().id,
-                    title: session.board.title + ' 副本',
-                    revision: 0,
-                    snapshot: editor?.snapshot(),
-                  }),
-                )
-              }
+              className="parent-crumb"
+              onClick={() => owner && navigate('project', owner.id)}
+              title="查看所属画布"
             >
-              <Copy />
-              创建副本
+              {owner?.title}
             </button>
-            <hr />
-            {window.thinkshaperDesktopKey && <button title="在本机 Agent 中继续" onClick={()=>{
-              openPanel('terminal'); void localAgent.refresh()
-            }}><Terminal/>连接外部终端</button>}
-            <button onClick={() => boardInput.current?.click()}>
-              <FileInput />
-              导入画布文件
+            <ChevronRight size={13} />
+            <button
+              className="canvas-menu-trigger"
+              aria-label="画布页菜单"
+              aria-expanded={menu === 'board'}
+              onClick={() => setMenu(menu === 'board' ? null : 'board')}
+            >
+              <b>{session?.board.title}</b>
+              <ChevronDown size={13} />
             </button>
           </div>
-        )}
-      </div>
+          {menu === 'board' && session && (
+            <div className="menu floating">
+              <small>当前画布页</small>
+              <button onClick={() => owner && navigate('project', owner.id)}>
+                <LayoutGrid />
+                查看全部画布页
+              </button>
+              <button onClick={() => createDialog()}>
+                <Plus />
+                新建画布页
+              </button>
+              <button
+                onClick={() => {
+                  setRename(session.board.title)
+                  setPurpose(session.board.description || '')
+                  setModal('rename')
+                  setMenu(null)
+                }}
+              >
+                <FilePenLine />
+                名称与描述
+              </button>
+              <button
+                onClick={() =>
+                  run(() =>
+                    copyCanvas({
+                      ...session.board,
+                      id: newBoard().id,
+                      title: session.board.title + ' 副本',
+                      revision: 0,
+                      snapshot: editor?.snapshot(),
+                    }),
+                  )
+                }
+              >
+                <Copy />
+                创建副本
+              </button>
+              <hr />
+              <CanvasBackground session={session} />
+              <hr />
+              {window.thinkshaperDesktopKey && (
+                <button
+                  title="在本机 Agent 中继续"
+                  onClick={() => {
+                    openPanel('terminal')
+                    void localAgent.refresh()
+                  }}
+                >
+                  <Terminal />
+                  连接外部终端
+                </button>
+              )}
+              <button onClick={() => boardInput.current?.click()}>
+                <FileInput />
+                导入为画布页
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="top-right">
-        {!!session?.board.conflicts?.length && (
+        {isCanvas && !!session?.board.conflicts?.length && (
           <button
             className="compact-action"
             onClick={() => {
@@ -524,28 +996,30 @@ export function App() {
           </button>
         )}
       </div>
-      {!focus && (
-        <nav className="workspace-nav floating" aria-label="工作区导航">
-          <IconButton label="我的画布" icon={LayoutGrid} action={openLibrary} />
+      {isCanvas && !focus && (
+        <div className="workspace-nav product-rail floating">
+          <ProductNavigation section={section} navigate={navigate} />
           <hr />
-          <IconButton
-            label="画布对话"
-            icon={MessagesSquare}
-            active={panel === 'chat'}
-            action={() => openPanel('chat')}
-          />
-          <IconButton
-            label="画布文件夹"
-            icon={FolderOpen}
-            active={panel === 'files'}
-            action={() => openPanel('files')}
-          />
-
-          <IconButton label="技能" icon={BookOpen} active={panel === 'skills'} action={() => openPanel('skills')} />
-        </nav>
+          <nav className="shape-nav" aria-label="工作区导航">
+            <IconButton
+              label="画布对话"
+              icon={MessagesSquare}
+              active={panel === 'chat'}
+              action={() => openPanel('chat')}
+            />
+            <IconButton
+              label="画布文件夹"
+              icon={FolderOpen}
+              active={panel === 'files'}
+              action={() => openPanel('files')}
+            />
+          </nav>
+          <hr className="utility-divider" />
+          <SkillsNavigation section={section} navigate={navigate} />
+        </div>
       )}
-      {!focus && <ComponentRail active={tool} onUse={useItem} />}
-      {!focus && chosen.length > 0 && editor && !menu && (
+      {isCanvas && !focus && <ComponentRail active={tool} onUse={useItem} />}
+      {isCanvas && !focus && chosen.length > 0 && editor && !menu && (
         <Selection
           key={JSON.stringify(chosen)}
           editor={editor}
@@ -553,25 +1027,42 @@ export function App() {
           open={readObject}
         />
       )}
-      <ViewControls
-        editor={editor}
-        scale={scale}
-        focus={focus}
-        toggleFocus={() => {
-          setFocus(!focus)
-          closeOverlays()
-        }}
-      />
-      {panel === 'terminal' && !focus && <aside className="conversation floating terminal-panel" aria-label="外部终端">
-        <LocalAgentPanel agent={localAgent} close={()=>setPanel(null)} />
-      </aside>}
-      {panel === 'skills' && session && !focus && <SkillsPanel onClose={() => setPanel(null)} onUse={skill => {
-        setSkillChoice({board:session.board.id,conversation:session.activeConversation,skill})
-        setPanel('chat')
-      }}/>}
-      {panel === 'chat' && session && !focus && (
+      {isCanvas && (
+        <ViewControls
+          editor={editor}
+          scale={scale}
+          focus={focus}
+          toggleFocus={() => {
+            setFocus(!focus)
+            closeOverlays()
+          }}
+        />
+      )}
+      {isCanvas && panel === 'terminal' && !focus && (
+        <aside
+          className="conversation floating terminal-panel"
+          aria-label="外部终端"
+        >
+          <LocalAgentPanel agent={localAgent} close={() => setPanel(null)} />
+        </aside>
+      )}
+      {destination && (
+        <CanvasPicker
+          catalog={destination.catalog}
+          owner={destination.owner}
+          title={destination.title}
+          onPick={finishDestination}
+          onClose={() => finishDestination()}
+        />
+      )}
+      {isCanvas && panel === 'chat' && session && !focus && (
         <Conversation
-          selectedSkill={skillChoice?.board === session.board.id && skillChoice.conversation === session.activeConversation ? skillChoice.skill : null}
+          selectedSkill={
+            skillChoice?.board === session.board.id &&
+            skillChoice.conversation === session.activeConversation
+              ? skillChoice.skill
+              : null
+          }
           clearSkill={() => setSkillChoice(null)}
           key={'chat-' + session.board.id + ':' + session.activeConversation}
           session={session}
@@ -582,29 +1073,55 @@ export function App() {
           onNotice={notify}
         />
       )}
-      {panel === 'files' && editor && session && !focus && (
+      {isCanvas && panel === 'files' && editor && session && !focus && (
         <FilePanel
           session={session}
-          restore={(b) => run(() => switchBoard(b))}
+          restore={(b) => run(() => copyCanvas(b))}
           key={'files-' + session.board.id}
           editor={editor}
           onAdd={newMap}
+          onFinds={showProjectFinds}
+          onPlace={putOnCanvas}
+          onSource={openSource}
           onClose={() => setPanel(null)}
           onNotice={notify}
         />
       )}
-      {reading && editor && session && <Suspense fallback={null}><ObjectDocument key={JSON.stringify(reading)}
-        editor={editor} session={session} target={reading} onNavigate={(target) => setReading({...target, canvas: reading.canvas, nested: true})}
-        onReturn={() => {
-          setReading(null)
-          if (!reading.canvas) return
-          const shape = editor.getShape(reading.id)
-          if (!shape) return
-          const svg = editor.getContainer().querySelector<SVGSVGElement>('[data-mind-map="' + CSS.escape(shape.id) + '"]')
-          if (svg) requestAnimationFrame(() => svg.dispatchEvent(new CustomEvent('thinkshaper:reveal-topic', { detail: reading.topic })))
-          else editor.select(shape.id)
-        }} /></Suspense>}
-      {editor && count === 0 && panel !== 'files' && !focus && (
+      {isCanvas && reading && editor && session && (
+        <Suspense fallback={null}>
+          <ObjectDocument
+            key={JSON.stringify(reading)}
+            editor={editor}
+            session={session}
+            target={reading}
+            onSource={openSource}
+            onNavigate={(target) =>
+              setReading({ ...target, canvas: reading.canvas, nested: true })
+            }
+            onReturn={() => {
+              setReading(null)
+              if (!reading.canvas) return
+              const shape = editor.getShape(reading.id)
+              if (!shape) return
+              const svg = editor
+                .getContainer()
+                .querySelector<SVGSVGElement>(
+                  '[data-mind-map="' + CSS.escape(shape.id) + '"]',
+                )
+              if (svg)
+                requestAnimationFrame(() =>
+                  svg.dispatchEvent(
+                    new CustomEvent('thinkshaper:reveal-topic', {
+                      detail: reading.topic,
+                    }),
+                  ),
+                )
+              else editor.select(shape.id)
+            }}
+          />
+        </Suspense>
+      )}
+      {isCanvas && editor && count === 0 && panel !== 'files' && !focus && (
         <div className="empty-board">
           <span className="empty-glyph">
             <Layers3 />
@@ -641,60 +1158,44 @@ export function App() {
           if (f) run(() => openFile(f))
         }}
       />
-      {modal === 'library' && session && (
-        <Library
-          active={session.board.id}
-          onClose={closeOverlays}
-          onCreate={createDialog}
-          onOpen={(id) =>
-            run(async () => {
-              if (id === session.board.id) {
-                closeOverlays()
-                return
-              }
-              const board = await getBoard(id)
-              if (board) await switchBoard(board)
-            })
-          }
-          onImport={() => boardInput.current?.click()}
-        />
-      )}
-      {modal === 'intake' && editor && (
+      {modal === 'intake' && editor && owner && (
         <Intake
           at={intakeAt}
+          project={owner}
           editor={editor}
           onClose={closeOverlays}
           onNotice={notify}
         />
       )}
-      {(modal === 'rename' || modal === 'create') && session && (
+      {(projectForm || modal === 'rename' || modal === 'create') && (
         <div className="veil">
           <form
             className="dialog floating metadata-dialog"
             role="dialog"
-            aria-label={modal === 'create' ? '新建画布' : '画布信息'}
+            aria-label={
+              projectForm
+                ? modal === 'createProject'
+                  ? '新建画布'
+                  : '画布信息'
+                : modal === 'create'
+                  ? '新建画布页'
+                  : '画布页信息'
+            }
             onSubmit={(e) => {
               e.preventDefault()
-              if (rename.trim()) {
-                if (modal === 'create')
-                  run(() =>
-                    switchBoard(
-                      newBoard(rename.trim(), purpose),
-                      templateIndex,
-                    ),
-                  )
-                else {
-                  session.change({
-                    title: rename.trim(),
-                    description: cleanDescription(purpose),
-                  })
-                  closeOverlays()
-                }
-              }
+              run(submitMetadata)
             }}
           >
             <header>
-              <strong>{modal === 'create' ? '新建画布' : '画布信息'}</strong>
+              <strong>
+                {projectForm
+                  ? modal === 'createProject'
+                    ? '新建画布'
+                    : '画布信息'
+                  : modal === 'create'
+                    ? '新建画布页'
+                    : '画布页信息'}
+              </strong>
               <button
                 type="button"
                 className="icon"
@@ -704,11 +1205,42 @@ export function App() {
                 <X />
               </button>
             </header>
+            {modal === 'create' && (
+              <label className="template-option">
+                从模板开始
+                <select
+                  aria-label="画布页模板"
+                  value={templateIndex ?? ''}
+                  onChange={(e) => {
+                    const index =
+                      e.target.value === '' ? undefined : Number(e.target.value)
+                    const old =
+                      templateIndex === undefined
+                        ? undefined
+                        : templates[templateIndex]
+                    const next =
+                      index === undefined ? undefined : templates[index]
+                    if (rename === (old?.name || '未命名画布页'))
+                      setRename(next?.name || '未命名画布页')
+                    if (purpose === (old?.description || ''))
+                      setPurpose(next?.description || '')
+                    setTemplateIndex(index)
+                  }}
+                >
+                  <option value="">空白画布页</option>
+                  {templates.map((t, i) => (
+                    <option value={i} key={t.name}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label htmlFor="board-name">名称</label>
             <input
               id="board-name"
               autoFocus
-              aria-label="画布名称"
+              aria-label={projectForm ? '画布名称' : '画布页名称'}
               value={rename}
               maxLength={96}
               onFocus={(e) => e.target.select()}
@@ -717,15 +1249,21 @@ export function App() {
             <label htmlFor="board-purpose">描述</label>
             <textarea
               id="board-purpose"
-              aria-label="画布描述"
-              placeholder="这张画布用来做什么？留空时按内容生成。"
+              aria-label={projectForm ? '画布描述' : '画布页描述'}
+              placeholder={
+                projectForm ? '这张画布用来整理什么？' : '这一页用来做什么？'
+              }
               maxLength={descriptionLimit}
               rows={2}
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
             />
-            <button className="solid" disabled={!rename.trim()}>
-              {modal === 'create' ? '创建画布' : '保存'}
+            <button className="solid" disabled={!rename.trim() || submitting}>
+              {modal === 'createProject'
+                ? '创建画布'
+                : modal === 'create'
+                  ? '创建画布页'
+                  : '保存'}
             </button>
           </form>
         </div>

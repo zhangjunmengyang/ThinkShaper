@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('主题右键与幕布快捷键共享同一棵树，刷新后恢复', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const topic = (name: string) =>
     page.getByRole('treeitem', { name, exact: true }).locator('rect')
   const action = (name: string) => page.getByRole('menuitem', { name })
@@ -13,8 +13,8 @@ test('主题右键与幕布快捷键共享同一棵树，刷新后恢复', async
   await topic('创建与展开').click()
   await page.keyboard.press('Tab')
   await page.getByLabel('主题名称').fill('分支手感')
-  await page.locator('.board-title').click()
-  await page.locator('.board-title').click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
   await expect(topic('分支手感')).toBeVisible()
   await page.reload()
   await topic('分支手感').click({ button: 'right' })
@@ -24,7 +24,7 @@ test('主题右键与幕布快捷键共享同一棵树，刷新后恢复', async
 })
 
 test('资料预览、生成和版本副本保留可编辑的大纲', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page.getByRole('button', { name: '整理资料', exact: true }).click()
   await page.getByRole('button', { name: '用一份示例试试' }).click()
@@ -45,7 +45,7 @@ test('资料预览、生成和版本副本保留可编辑的大纲', async ({ pa
 })
 
 test('收起会话保留草稿，卡片和导图使用当前的视觉样式', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await expect(page.locator('.map-object')).toHaveCount(1)
   await expect(
     page.locator('[data-paper-pins], [data-canvas-paper-pins]'),
@@ -67,7 +67,7 @@ test('工作区导航、画布工具和视图控制在桌面与小窗口各自�
     [760, 430],
   ]) {
     await page.setViewportSize({ width, height })
-    await page.goto('/')
+    await page.goto('/#canvas')
     await page.getByRole('tree', { name: '体验设计' }).waitFor()
     const rail = page.getByRole('navigation', { name: '画布工具' })
     const bounds = (await rail.boundingBox())!
@@ -103,7 +103,7 @@ test('工作区导航、画布工具和视图控制在桌面与小窗口各自�
       ).toHaveCount(0)
     const nav = page.getByRole('navigation', { name: '工作区导航' }),
       view = page.getByRole('group', { name: '视图控制' })
-    await expect(nav.getByRole('button')).toHaveCount(4)
+    await expect(nav.getByRole('button')).toHaveCount(2)
     expect((await nav.boundingBox())!.x).toBeLessThan(25)
     for (const bar of [nav, rail]) {
       const buttons = await bar.getByRole('button').evaluateAll((elements) =>
@@ -148,7 +148,7 @@ test('工作区导航、画布工具和视图控制在桌面与小窗口各自�
 })
 
 test('触控板滚动平移，鼠标滚轮缩放并保留输入偏好', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const control = page.getByRole('group', { name: '视图控制' }),
     zoom = control.getByTitle('恢复 100%')

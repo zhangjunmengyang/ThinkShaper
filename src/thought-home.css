@@ -1,0 +1,343 @@
+.memo-main {
+  padding-bottom: 72px;
+}
+.memo-heading {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.memo-location,
+.memo-date-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+.memo-location {
+  padding-left: var(--text-inset);
+  max-width: 50%;
+}
+.memo-location span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memo-location select,
+.memo-date-filter select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.memo-location:focus-within,
+.memo-date-filter:focus-within {
+  outline: 2px solid #9787a4;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.memo-search {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 7px;
+  height: 32px;
+  width: clamp(142px, 18vw, 200px);
+  padding: 0 9px;
+  border-radius: 7px;
+  color: #7f7986;
+  background: #eeecf0;
+}
+.memo-search:focus-within {
+  box-shadow: inset 0 0 0 1px #b0a5ba;
+}
+.memo-search input {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+}
+.memo-search input:focus-visible {
+  outline: none;
+}
+.memo-search kbd {
+  white-space: nowrap;
+  font: inherit;
+  font-size: 11px;
+}
+.memo-search button,
+.memo-card-head button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  color: var(--workspace-muted);
+}
+.memo-composer {
+  background: #fff;
+  border: 1px solid #e6e2e9;
+  border-radius: 13px;
+  padding: 17px calc(var(--text-inset) - 1px) 12px;
+  box-shadow: 0 2px 7px #30233b04;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.memo-composer:focus-within {
+  border-color: #ad9eb9;
+  box-shadow: 0 0 0 2px #8c77990d;
+}
+.memo-composer textarea {
+  display: block;
+  width: 100%;
+  height: 85px;
+  resize: none;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.7;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.memo-composer textarea:focus-visible {
+  outline: none;
+}
+.memo-composer textarea::placeholder {
+  color: #86818b;
+}
+.memo-tools,
+.memo-tools fieldset {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.memo-tools {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.memo-tools fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.memo-tools fieldset button {
+  display: grid;
+  place-items: center;
+  color: var(--workspace-muted);
+  width: 27px;
+  height: 27px;
+  border-radius: 5px;
+  padding: 0;
+}
+.memo-tools fieldset button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+}
+.memo-tools fieldset i {
+  width: 1px;
+  height: 13px;
+  background: #e5e1e8;
+  margin: 0 5px;
+}
+.memo-tools fieldset button:hover,
+.memo-card-head button:hover {
+  background: var(--workspace-selected);
+  color: #483d51;
+}
+.memo-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 7px;
+  padding: 0 10px;
+  height: 29px;
+  font-size: 12px;
+  font-weight: 570;
+  color: #fff;
+  background: #51435f;
+}
+.memo-send:disabled {
+  opacity: 1;
+  color: #8e8696;
+  background: #eeebf1;
+}
+.memo-attachment {
+  display: inline-flex;
+  position: relative;
+  margin: 4px 0 10px;
+}
+.memo-attachment img {
+  height: 65px;
+  max-width: 140px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.memo-attachment button {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  padding: 2px;
+}
+.memo-feed-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 29px 0;
+  padding-inline: var(--text-inset);
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+.memo-date-filter {
+  margin-left: auto;
+  padding: 4px 2px;
+}
+.memo-filter-chip,
+.memo-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  color: #594b65;
+  background: var(--workspace-selected);
+  font-size: 12px;
+  border-radius: 5px;
+}
+.memo-day-group {
+  margin-top: 17px;
+}
+.memo-day-group > h2 {
+  padding-inline: var(--text-inset);
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 625;
+}
+.memo-day-group > h2 span {
+  color: var(--workspace-muted);
+  font-size: 12px;
+  font-weight: 440;
+}
+.memo-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 24px;
+  align-items: start;
+  gap: 0 7px;
+  padding: 16px var(--text-inset);
+  border-bottom: 1px solid #e8e5ea;
+}
+.memo-card:last-child {
+  border-bottom: 0;
+}
+.memo-card-head {
+  display: contents;
+}
+.memo-card-head time {
+  grid-column: 2;
+  grid-row: 1;
+  padding-top: 5px;
+  font-size: 12px;
+  color: var(--workspace-muted);
+  font-variant-numeric: tabular-nums;
+}
+.memo-card-head button {
+  grid-column: 3;
+  grid-row: 1;
+  border-radius: 5px;
+  color: #8c858f;
+}
+.memo-text {
+  grid-column: 1;
+  grid-row: 1;
+  overflow-wrap: anywhere;
+}
+.memo-text .chat-markdown {
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.76;
+  margin: 0;
+  color: #36323b;
+}
+.memo-text[data-folded] {
+  max-height: 143px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+.memo-expand {
+  grid-column: 1;
+  justify-self: start;
+  color: #6a5678;
+  font-size: 12px;
+  padding: 5px 0 0;
+}
+.memo-photo,
+.memo-detail-image {
+  display: block;
+  grid-column: 1;
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  border-radius: 7px;
+  margin-top: 8px;
+}
+.memo-create {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-block: 10px;
+  background: white;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.memo-create input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  font-size: 14px;
+}
+.memo-empty {
+  padding: 24px var(--text-inset);
+  color: var(--workspace-muted);
+  font-size: 13px;
+}
+.memo-detail {
+  border-radius: 13px;
+  padding: clamp(15px, 3vw, 38px);
+  background: #fff;
+}
+.memo-error,
+.memo-composer [role='alert'] {
+  font-size: 13px;
+  color: #a54638;
+  padding: 8px 0;
+}
+@media (max-width: 680px) {
+  .memo-heading {
+    gap: 7px;
+    margin-bottom: 15px;
+  }
+  .memo-search {
+    width: clamp(96px, 27vw, 170px);
+  }
+  .memo-search kbd {
+    display: none;
+  }
+  .memo-card {
+    grid-template-columns: minmax(0, 1fr) auto 19px;
+    gap: 0 5px;
+  }
+}

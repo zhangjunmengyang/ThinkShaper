@@ -34,7 +34,7 @@ export function useLocalAgent(
   const [clients, setClients] = useState<Client[]>([])
   async function refresh() {
     try {
-      const response = await fetch('/api/pi/local-agents', {
+      const response = await fetch('/api/agent/local-agents', {
         headers: {
           'X-ThinkShaper-Desktop': window.thinkshaperDesktopKey || '',
         },
@@ -67,7 +67,7 @@ export function useLocalAgent(
   function connect(client: Client) {
     if (!editor || !session || !window.thinkshaperDesktopKey) return
     disconnect()
-    const url = new URL('/api/pi/chat', location.href)
+    const url = new URL('/api/agent/chat', location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = new WebSocket(url)
     socket.current = ws

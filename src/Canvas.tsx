@@ -3,6 +3,7 @@ import { Excalidraw, hashElementsVersion } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { createWorkspaceTools } from './workspace-tools'
 import { CanvasMenu } from './CanvasMenu'
+import { CanvasBackground, defaultBackground, isDarkBackground } from './CanvasBackground'
 import { routeOccludedPointer } from './canvas/scene-planes.mjs'
 import { ExcalidrawEditor, type Editor } from './canvas/canvas-engine'
 import { MindMapLayer } from './canvas/MindMapLayer'
@@ -16,13 +17,16 @@ import './canvas/canvas-mind-map.css'
 
 export const Canvas = memo(function Canvas({
   session,
+  backgroundColor,
   onReady,
   onDocument,
   onRead,
   onError,
-  example,
+  example,inactive,
 }: {
   session: BoardSession
+  backgroundColor: string
+  inactive: boolean
   example: boolean
   onReady: (editor: Editor | null) => void
   onDocument: (id: string) => void
@@ -71,8 +75,11 @@ export const Canvas = memo(function Canvas({
         ready = true
         hydrating = false
         ed.documentStamp = hashElementsVersion(ed.elements)
-        if (!session.board.revision)
+        if (!session.board.revision) {
           session.change({ snapshot: ed.snapshot(), camera: ed.getCamera() })
+          // A second window needs the same starter IDs before it can merge edits.
+          if (example) void session.flush().catch(() => {})
+        }
         Object.assign(window, {
           thinkshaper: {
             workspace: (actor = 'Agent') =>
@@ -172,9 +179,14 @@ export const Canvas = memo(function Canvas({
   return (
     <div
       ref={ref}
+      inert={inactive}
+      aria-hidden={inactive || undefined}
       data-canvas-engine=""
       data-company-canvas=""
       className="canvas-engine"
+      style={{ backgroundColor }}
+      data-custom-background={backgroundColor !== defaultBackground || undefined}
+      data-dark-background={isDarkBackground(backgroundColor) || undefined}
     >
       {editor && <CanvasPaperMaterial editor={editor} dark={false} />}
       <Excalidraw
@@ -210,6 +222,7 @@ export const Canvas = memo(function Canvas({
       {editor && (
         <CanvasMenu
           editor={editor}
+          backgroundPicker={<CanvasBackground session={session} />}
           onFile={(id) => callbacks.current.onDocument(id)}
           onError={(msg) => callbacks.current.onError(msg)}
         />

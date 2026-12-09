@@ -1,3 +1,4 @@
+import { saveCapture, collectionRequest, capturePath, jsonRequest, type Capture } from './collection'
 import { mediaKind, processMedia } from './knowledge'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -62,11 +63,12 @@ const example =
 type Kind = (typeof kinds)[number]['id'] | 'idea'
 const prompts = ['核心问题', '已知信息', '下一步验证']
 export function Intake({
-  at,
+  at,project,
   editor,
   onClose,
   onNotice,
 }: {
+  project:{id:string;title:string}
   at?: { x: number; y: number }
   editor: Editor
   onClose: () => void
@@ -83,6 +85,7 @@ export function Intake({
     [error, setError] = useState(''),
     [borrowed, setBorrowed] = useState(''),
     [using, setUsing] = useState(false)
+  const savedOriginal=useRef<{input:File|string;result:Capture}|null>(null)
   const processing = useRef<AbortController | null>(null)
   const [operation,setOperation] = useState('')
   const [bundle,setBundle] = useState('')
@@ -195,18 +198,29 @@ export function Intake({
               type: 'text/plain',
             })
           : null)
+      let capture:Capture|undefined
+      if(original) {
+        const input=file || source
+        capture=savedOriginal.current?.input===input ? savedOriginal.current.result :
+          await saveCapture('find',project.id,{title:title || undefined, originalText:file ? undefined : source},file ?? undefined)
+        savedOriginal.current={input,result:capture}
+        if(file && (source || bundle) && (capture.knowledge!==source || capture.bundle!==bundle)) {
+          capture=await collectionRequest<Capture>(capturePath(capture.id,project.id),jsonRequest('PATCH',{revision:capture.revision,knowledge:source,bundle}))
+          savedOriginal.current={input,result:capture}
+        }
+      }
       if (original)
         sourceId = await attachFile(editor, original, {
           x: originalOnly && at ? at.x : x - 150,
           y: originalOnly && at ? at.y : p.y - 60,
         })
-      if (sourceId && original && source.trim()) {
+      if (sourceId && capture) {
         const shape = editor.getShape(sourceId)
-        if (shape) editor.updateShape({id:sourceId,type:shape.type,meta:{...shape.meta, knowledgeText:source, ...(bundle ? {knowledgeBundle:bundle} : {})}})
+        if (shape) editor.updateShape({id:sourceId,type:shape.type,meta:{...shape.meta, collectionId:capture.id,collectionKind:capture.kind,knowledgeText:source, ...(bundle ? {knowledgeBundle:bundle} : {})}})
       }
       if (!topics || !l) {
         if (sourceId && !at) focusShapes(editor, [sourceId])
-        onNotice('原件已放入画布')
+        onNotice('原件已放入画布页')
         onClose()
         return
       }
@@ -219,6 +233,7 @@ export function Intake({
           y: p.y + l.top,
           props: { topics, w: l.w, h: l.h },
           meta: {
+            ...(capture ? {originCaptureId:capture.id} : {}),
             sourceName: original?.name || sourceName,
             sourceId,
             workspaceDescription: cleanDescription(description),
@@ -228,7 +243,7 @@ export function Intake({
       })
       onClose()
       if (!at) requestAnimationFrame(() => focusShapes(editor, [id]))
-      onNotice('大纲和思维导图已放入画布')
+      onNotice('大纲和思维导图已放入画布页')
     } catch (e) {
       setError(e instanceof Error ? e.message : '整理失败')
       setBusy(false)
@@ -334,7 +349,7 @@ export function Intake({
             </label>
             <div className="preview-destination">
               <Layers3 size={15} />
-              放入当前画布
+              保存到 {project.title}
             </div>
             {error && <p role="alert">{error}</p>}
             <button
@@ -348,8 +363,8 @@ export function Intake({
           </div>
         ) : !mode ? (
           <div className="intake-start">
-            <h1>把资料整理到画布</h1>
-            <p>从手头的素材开始，整理成可编辑的大纲和思维导图。</p>
+            <h1>整理画布资料</h1>
+            <p>原件收录到「{project.title}」的见闻，生成的大纲放入当前页。</p>
             <div className="kind-grid">
               {kinds.map((k) => (
                 <button key={k.id} onClick={() => setMode(k.id)}>

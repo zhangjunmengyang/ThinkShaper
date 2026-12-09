@@ -40,7 +40,7 @@ test('一万条索引和长中文正文按预算逐页读完', () => {
 })
 
 test('文件的六个工具、陈旧写入、恢复单个文件和逐层预览', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const result = await page.evaluate(async () => {
     const bridge = (window as any).thinkshaper,
@@ -92,7 +92,7 @@ test('文件的六个工具、陈旧写入、恢复单个文件和逐层预览',
 })
 
 test('两个窗口的编辑草稿并排选择，保留文件历史', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page.evaluate(async () => {
     await (window as any).thinkshaper
@@ -104,7 +104,7 @@ test('两个窗口的编辑草稿并排选择，保留文件历史', async ({ pa
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByLabel('文件内容').fill('窗口一的草稿')
   const other = await context.newPage()
-  await other.goto('/')
+  await other.goto('/#canvas')
   await other.getByRole('tree', { name: '体验设计' }).waitFor()
   await other.evaluate(async () => {
     const t = (window as any).thinkshaper.workspace('另一窗口')
@@ -134,7 +134,7 @@ test('两个窗口的编辑草稿并排选择，保留文件历史', async ({ pa
 })
 
 test('恢复已删除的文件夹同时找回子目录和子文件', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const result = await page.evaluate(async () => {
     const fs = (window as any).thinkshaper.workspace()
@@ -154,7 +154,7 @@ test('恢复已删除的文件夹同时找回子目录和子文件', async ({ pa
 })
 
 test('同一画布的操作按作者分开记，单文件恢复追加新记录', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const result = await page.evaluate(async () => {
     const ws = (window as any).thinkshaper.workspace
@@ -191,7 +191,7 @@ test('同一画布的操作按作者分开记，单文件恢复追加新记录',
 })
 
 test('画布和文件从创建起提供可独立发现、修改和恢复的描述', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const mapInfo = await page.evaluate(async () => {
     const fs = (window as any).thinkshaper.workspace()
@@ -200,11 +200,11 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
   expect(mapInfo.description).toContain('交互节奏')
   expect(mapInfo.descriptionSource).toBe('auto')
   expect(mapInfo.content).toBeUndefined()
-  await page.locator('.board-title').click()
-  await page.getByRole('button', { name: '新建空白画布' }).click()
-  await page.getByLabel('画布名称').fill('秋季访谈')
-  await page.getByLabel('画布描述').fill('研究首次使用者遇到的困难')
-  await page.getByRole('button', { name: '创建画布', exact: true }).click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
+  await page.getByRole('button', { name: '新建画布页' }).click()
+  await page.getByLabel('画布页名称').fill('秋季访谈')
+  await page.getByLabel('画布页描述').fill('研究首次使用者遇到的困难')
+  await page.getByRole('button', { name: '创建画布页', exact: true }).click()
   await expect(page.locator('.board-title')).toContainText('秋季访谈')
   await page.waitForFunction(() => !!(window as any).thinkshaper?.workspace)
   const info = await page.evaluate(async () => {
@@ -309,7 +309,7 @@ test('画布和文件从创建起提供可独立发现、修改和恢复的描�
 })
 
 test('文件视图可下载原件，刷新后仍可单独读取描述', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const payload = Buffer.from([1, 2, 3, 4, 5])
   await page

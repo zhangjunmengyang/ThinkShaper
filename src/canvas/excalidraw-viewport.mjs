@@ -109,7 +109,7 @@ export class ExcalidrawViewport {
       ...this.api.getAppState(),
       exportBackground: options.background !== false,
       exportWithDarkMode: false,
-      viewBackgroundColor: this.palette().white
+      viewBackgroundColor: this.container.style.backgroundColor || this.palette().white
     }
     const [x, y, maxX, maxY] = getCommonBounds(elements)
     const composition = options.compose
@@ -192,7 +192,7 @@ export class ExcalidrawViewport {
       throw new Error('Canvas export is unavailable')
     }
     if (options.background !== false) {
-      context.fillStyle = this.palette().white
+      context.fillStyle = appState.viewBackgroundColor
       context.fillRect(0, 0, width, height)
     }
     if (appState.frameRendering?.enabled !== false) {

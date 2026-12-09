@@ -62,7 +62,7 @@ async function pixel(page: Page, x: number, y: number) {
 test('示例画布上拖起黄便签、单击绿便签，交叠处立即显示所拿的纸面', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const { yellow, green } = await pixels(page)
   expect(yellow.right - yellow.left).toBeGreaterThan(90)
@@ -105,12 +105,12 @@ test('示例画布上拖起黄便签、单击绿便签，交叠处立即显示�
 test('区域内的便签也能盖住跨边界的便签，松手后仍属于原区域', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
-  await page.locator('.board-title').click()
-  await page.getByRole('button', { name: '新建空白画布' }).click()
-  await page.getByLabel('画布名称').fill('重叠区域')
-  await page.getByRole('button', { name: '创建画布', exact: true }).click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
+  await page.getByRole('button', { name: '新建画布页' }).click()
+  await page.getByLabel('画布页名称').fill('重叠区域')
+  await page.getByRole('button', { name: '创建画布页', exact: true }).click()
   await expect(page.locator('.board-title')).toContainText('重叠区域')
   const rail = page.getByRole('navigation', { name: '画布工具' })
   const note = rail.getByRole('button', { name: '便签', exact: true })
@@ -182,7 +182,7 @@ test('区域内的便签也能盖住跨边界的便签，松手后仍属于原�
 })
 
 test('便签从原纸面连续放大，过渡中的整张纸同时褪色', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const { yellow } = await pixels(page)
   // Stop the real transition at an exact time to inspect composited pixels.

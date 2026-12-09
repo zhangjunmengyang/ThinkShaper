@@ -1,0 +1,20 @@
+The React elements here are adapted from the assistant-ui shadcn registry
+(https://r.assistant-ui.com/{name}.json, retrieved 2026-12-09).
+Copyright (c) 2026 AgentbaseAI Inc. See LICENSE.
+
+Registry entries:
+thread, thread-list, markdown-text, tooltip-icon-button, use-copy-to-clipboard,
+elements-model-selector, elements-model-selection, elements-tool-timeline,
+elements-tool-call, elements-terminal-block, elements-approval-card,
+elements-option-list, elements-surfaces, elements-receipt-focus,
+elements-range, elements-collapsible-root.
+
+The board runtime supplies messages, tool results, permissions, choices, drafts,
+skills, file links and history. The thread is limited to the message types the
+board stores. Thread list and option rows are adapted in Conversation.tsx and
+AgentThread.tsx. UI labels are localized. Tailwind styles are scoped to chat
+and its Radix portals in scripts/chat-style.mjs.
+
+The ui/ components are from https://ui.shadcn.com/r/styles/new-york-v4/
+(button, command, dialog, input, popover, tooltip).
+Copyright (c) 2023 shadcn. See ui/LICENSE.

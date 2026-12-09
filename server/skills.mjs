@@ -12,6 +12,7 @@ import {
 import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import { codexEntries, discoverCodex } from './codex-skills.mjs'
 
 const professionalRoot = fileURLToPath(
   new URL('../vendor/aiopc-skills/packages/', import.meta.url),
@@ -39,8 +40,9 @@ const validPath = (p) =>
 
 const markdown = (p) => validPath(p) && p.endsWith('.md')
 
+const frontmatter = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
 function describe(text) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+  const match = frontmatter.exec(text)
   if (!match) throw Error('SKILL.md 缺少名称和描述')
   const meta = parse(match[1])
   if (
@@ -57,9 +59,27 @@ function describe(text) {
   const title = body.match(/^#\s+(.+)$/m)?.[1] || meta.name
   return { name: meta.name, description: meta.description.trim(), title, body }
 }
-export function skillLibrary(config) {
+export function skillLibrary(config, discover = discoverCodex) {
   const userRoot = join(config, 'skills')
-  async function list() {
+  let cached, pending
+  async function codex(refresh) {
+    if (pending) return pending
+    if (!refresh && cached && cached.until > Date.now()) return cached
+    pending = discover()
+      .then(codexEntries)
+      .then((rows) => ({ rows, until: Date.now() + 60_000 }))
+      .catch(() => ({
+        rows: [],
+        until: Date.now() + 5000,
+        error: '暂时无法读取 Codex 技能，请稍后刷新。',
+      }))
+      .finally(() => {
+        pending = undefined
+      })
+    cached = await pending
+    return cached
+  }
+  async function localRows() {
     const rows = new Map(professionals)
     for (const dir of [packaged, userRoot]) {
       const dirs = await readdir(dir, { withFileTypes: true }).catch((e) => {
@@ -87,28 +107,70 @@ export function skillLibrary(config) {
         }
       }
     }
-    return [...rows.values()]
+    return rows
+  }
+  // Keep the physical package path private. Only names from this catalog
+  // can be used by the web client and the canvas tools.
+  async function addCodex(rows, refresh = false) {
+    const report = await codex(refresh)
+    for (const entry of report.rows) {
+      let name = entry.name
+      if (rows.has(name)) {
+        name = entry.name + '@codex'
+        for (let i = 2; rows.has(name); i++) name = entry.name + '@codex-' + i
+      }
+      rows.set(name, {
+        ...entry,
+        name,
+        title: name === entry.name ? entry.title : name,
+      })
+    }
+    return report.error
+  }
+  async function overview({ local = false, refresh = false } = {}) {
+    const rows = await localRows()
+    const codexError = local ? undefined : await addCodex(rows, refresh)
+    const skills = Array.from(rows.values(), ({ root, ...item }) => item)
+    return { skills, codexError }
+  }
+  async function list() {
+    return (await overview()).skills
   }
   async function read(root, file, professional = false) {
     if (!(professional ? validPath(file) : markdown(file)))
       throw Error('无效的技能文件路径')
     const target = await realpath(join(root, file))
+    const info = await stat(target)
     if (
       !target.startsWith((await realpath(root)) + sep) ||
-      (await stat(target)).size > (professional ? 1024 : 128) * 1024
+      !info.isFile() ||
+      info.size > (professional ? 1024 : 128) * 1024
     )
       throw Error('技能文件无效或过大')
     return readFile(target, 'utf8')
   }
   async function get(name, file = 'SKILL.md') {
     file = file.replace(/^(?:\.\/)+/, '') || './'
-    const item = (await list()).find((s) => s.name === name)
+    const rows = await localRows()
+    if (!rows.has(name)) await addCodex(rows)
+    const item = rows.get(name)
     if (!item) throw Error('找不到这个技能')
+    try {
+      return await readEntry(item, file)
+    } catch (error) {
+      if (item.root) throw Error('无法读取 Codex 技能文件，请刷新技能库')
+      throw error
+    }
+  }
+  async function readEntry(item, file) {
+    const { name } = item
     const professional = item.group === 'professional'
-    const root = join(
-      professional ? professionalRoot : item.builtin ? packaged : userRoot,
-      name,
-    )
+    const root =
+      item.root ??
+      join(
+        professional ? professionalRoot : item.builtin ? packaged : userRoot,
+        name,
+      )
     if (file === './' || file.endsWith('/')) {
       const folder = file === './' ? '' : file.slice(0, -1)
       if (folder && !validPath(folder)) throw Error('无效的技能目录')
@@ -118,7 +180,10 @@ export function skillLibrary(config) {
         throw Error('无效的技能目录')
       const entries = (await readdir(dir, { withFileTypes: true }))
         .filter(
-          (e) => !e.name.startsWith('.') && (e.isDirectory() || e.isFile()),
+          (e) =>
+            !e.name.startsWith('.') &&
+            (e.isDirectory() ||
+              (e.isFile() && (professional || markdown(e.name)))),
         )
         .sort((a, b) => a.name.localeCompare(b.name, 'zh'))
       return entries
@@ -126,6 +191,8 @@ export function skillLibrary(config) {
         .join('\n')
     }
     const text = await read(root, file, professional)
+    if (item.root && file === 'SKILL.md')
+      return text.replace(frontmatter, '').trim()
     return file === 'SKILL.md' ? describe(text).body : text
   }
   async function install(files) {
@@ -141,8 +208,7 @@ export function skillLibrary(config) {
     )
       throw Error('请选择含 SKILL.md 的 Markdown 技能包')
     const { name } = describe(files['SKILL.md'])
-    if ((await list()).some((row) => row.name === name))
-      throw Error('已存在同名技能')
+    if ((await localRows()).has(name)) throw Error('已存在同名技能')
     await mkdir(userRoot, { recursive: true, mode: 0o700 })
     const staging = await mkdtemp(join(userRoot, '.import-'))
     try {
@@ -157,5 +223,5 @@ export function skillLibrary(config) {
       await rm(staging, { recursive: true, force: true })
     }
   }
-  return { list, get, install }
+  return { list, overview, get, install }
 }

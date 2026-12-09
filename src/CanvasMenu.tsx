@@ -117,10 +117,12 @@ const short = (value: string) =>
 type Panel = { group: MenuAction; left: number; top: number; inline: boolean }
 export function CanvasMenu({
   editor,
+  backgroundPicker,
   onFile,
   onError,
 }: {
   editor: Editor
+  backgroundPicker: React.ReactNode
   onFile: (id: string) => void
   onError: (s: string) => void
 }) {
@@ -397,7 +399,9 @@ export function CanvasMenu({
     const outside = (e: PointerEvent) => {
       if (!(e.target as Element).closest('.board-context')) close()
     }
-    const dismiss = () => close()
+    const dismiss = () => {
+      if (!root.current?.querySelector('input[type=color]:focus')) close()
+    }
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('resize', dismiss)
     window.addEventListener('blur', dismiss)
@@ -547,6 +551,9 @@ export function CanvasMenu({
         onContextMenu={(e) => e.preventDefault()}
       >
         {rows(menu.items)}
+        {menu.items.some((item) => item.id === 'fit') && !editor.getInstanceState().isReadonly && (
+          <div onMouseEnter={() => setSub(null)}>{backgroundPicker}</div>
+        )}
       </div>
       {sub && (
         <div

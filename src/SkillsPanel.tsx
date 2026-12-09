@@ -5,8 +5,8 @@ import {
   BookOpen,
   FolderOpen,
   ChevronRight,
-  Minus,
   Plus,
+  RefreshCw,
   Search,
 } from 'lucide-react'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -17,19 +17,22 @@ export type CanvasSkill = {
   title: string
   description: string
   builtin: boolean
-  group: 'professional' | 'canvas' | 'custom'
+  group: 'professional' | 'canvas' | 'custom' | 'codex' | 'codexPlugin'
 }
 const groups = {
   professional: '专业技能',
   canvas: '画布技能',
   custom: '我的技能',
+  codex: 'Codex 个人技能',
+  codexPlugin: 'Codex 插件技能',
 } as const
+const fromCodex = (s: CanvasSkill) =>
+  s.group === 'codex' || s.group === 'codexPlugin'
+
 export function SkillsPanel({
   onUse,
-  onClose,
 }: {
   onUse: (skill: CanvasSkill) => void
-  onClose: () => void
 }) {
   const [items, setItems] = useState<CanvasSkill[]>([]),
     [selected, setSelected] = useState<CanvasSkill | null>(null)
@@ -51,30 +54,61 @@ export function SkillsPanel({
     else setSelected(null)
   }
   const [revision, refresh] = useState(0)
+  const [codexOnly, setCodexOnly] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const [codexError, setCodexError] = useState('')
+  const forceRefresh = useRef(false)
   const picker = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    scroll.current?.scrollTo(0, 0)
+  }, [filter, codexOnly])
+  useEffect(() => {
     const controller = new AbortController()
-    const url = selected
-      ? '/api/skills?' + new URLSearchParams({ name: selected.name, file })
-      : '/api/skills'
+    const { signal } = controller
     setLoading(true)
     setError('')
     setBody('')
     setVisibleFiles(50)
     scroll.current?.scrollTo(0, 0)
-    void fetch(url, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw Error('技能库暂时无法读取')
+    async function load() {
+      if (selected) {
+        const params = new URLSearchParams({ name: selected.name, file })
+        const res = await fetch('/api/skills?' + params, { signal })
+        if (!res.ok) throw Error('技能文件暂时无法读取，请返回技能库刷新')
         const value = await res.json()
-        if (selected) setBody(value.body)
-        else setItems(value.skills)
+        if (!signal.aborted) setBody(value.body)
+        return
+      }
+      setScanning(true)
+      setCodexError('')
+      const force = forceRefresh.current
+      forceRefresh.current = false
+      // Keep local skills usable while Codex loads its plugin catalog.
+      const local = await fetch('/api/skills?local=1', { signal })
+      if (!local.ok) throw Error('技能库暂时无法读取')
+      const { skills } = await local.json()
+      if (signal.aborted) return
+      setItems((old) => [...skills, ...old.filter(fromCodex)])
+      setLoading(false)
+      const res = await fetch('/api/skills' + (force ? '?refresh=1' : ''), {
+        signal,
       })
+      if (!res.ok) throw Error('暂时无法读取 Codex 技能，请稍后刷新')
+      const value = await res.json()
+      if (signal.aborted) return
+      setItems(value.skills)
+      setCodexError(value.codexError || '')
+    }
+    void load()
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message)
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!signal.aborted) {
+          setLoading(false)
+          setScanning(false)
+        }
       })
     return () => controller.abort()
   }, [selected, file, revision])
@@ -103,6 +137,7 @@ export function SkillsPanel({
       })
       if (!res.ok) throw Error((await res.json()).error || '导入失败')
       setFilter('')
+      setCodexOnly(false)
       refresh((n) => n + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : '导入失败')
@@ -110,16 +145,20 @@ export function SkillsPanel({
       setImporting(false)
     }
   }
-  const visible = items.filter((s) =>
-    (s.name + s.title + s.description)
-      .toLowerCase()
-      .includes(filter.toLowerCase().trim()),
+  const codexCount = items.filter(fromCodex).length
+  const visible = items.filter(
+    (s) =>
+      (!codexOnly || fromCodex(s)) &&
+      [s.name, s.title, s.description, groups[s.group]]
+        .join(' ')
+        .toLowerCase()
+        .includes(filter.toLowerCase().trim()),
   )
   return (
-    <aside className="skills-panel floating conversation" aria-label="画布技能">
-      <header>
-        <div>
-          {selected ? (
+    <main className="skills-panel skills-page" aria-label="技能库">
+      {selected && (
+        <header>
+          <div>
             <button
               className="icon"
               title={trail.length ? '返回上一级' : '返回技能库'}
@@ -127,25 +166,48 @@ export function SkillsPanel({
             >
               <ArrowLeft />
             </button>
-          ) : (
-            <BookOpen size={16} />
-          )}
-          <strong>{selected?.title || '技能'}</strong>
-        </div>
-        <button className="icon" title="收起技能" onClick={onClose}>
-          <Minus />
-        </button>
-      </header>
+            <strong>{selected.title}</strong>
+          </div>
+        </header>
+      )}
       {!selected && (
-        <label className="skill-search">
-          <Search size={14} />
-          <input
-            aria-label="搜索技能"
-            placeholder="搜索技能"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </label>
+        <div className="skill-toolbar">
+          <label className="skill-search">
+            <input
+              aria-label="搜索技能"
+              placeholder="搜索技能"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <Search size={14} />
+          </label>
+          <div className="catalog-tabs" role="group" aria-label="技能来源">
+            <button
+              aria-pressed={!codexOnly}
+              onClick={() => setCodexOnly(false)}
+            >
+              全部
+            </button>
+            <button
+              aria-label="Codex"
+              aria-pressed={codexOnly}
+              onClick={() => setCodexOnly(true)}
+            >
+              Codex{codexCount > 0 && <span>{codexCount}</span>}
+            </button>
+          </div>
+          <button
+            className="icon"
+            title="刷新 Codex 技能"
+            disabled={scanning || importing}
+            onClick={() => {
+              forceRefresh.current = true
+              refresh((n) => n + 1)
+            }}
+          >
+            <RefreshCw size={15} />
+          </button>
+        </div>
       )}
       {selected && (
         <div className="skill-files-nav">
@@ -157,6 +219,7 @@ export function SkillsPanel({
       )}
       <div className="skill-scroll" ref={scroll}>
         {error && <p role="alert">{error}</p>}
+        {!selected && codexError && <p role="status">{codexError}</p>}
         {loading ? (
           <p role="status">正在读取技能…</p>
         ) : selected ? (
@@ -239,16 +302,33 @@ export function SkillsPanel({
             },
           )
         )}
-        {!loading && !selected && !visible.length && !error && (
-          <p>没有匹配的技能</p>
+        {!loading && !selected && scanning && (
+          <p role="status">正在读取 Codex 技能…</p>
         )}
+        {!loading &&
+          !scanning &&
+          !selected &&
+          !visible.length &&
+          !error &&
+          !codexError && (
+            <p>
+              {codexOnly && !codexCount
+                ? '未发现已启用的 Codex 技能。请确认本机已安装 Codex 后刷新。'
+                : '没有匹配的技能'}
+            </p>
+          )}
       </div>
       <footer>
         {selected ? (
-          <button disabled={loading || !body} onClick={() => onUse(selected)}>
-            在对话中使用
-            <ArrowUpRight size={14} />
-          </button>
+          <div className="skill-use">
+            <button disabled={loading || !body} onClick={() => onUse(selected)}>
+              在对话中使用
+              <ArrowUpRight size={14} />
+            </button>
+            {fromCodex(selected) && (
+              <span>使用本机技能说明，工具和权限由 ThinkShaper 提供。</span>
+            )}
+          </div>
         ) : (
           <div className="skill-import">
             <button
@@ -291,6 +371,6 @@ export function SkillsPanel({
           e.target.value = ''
         }}
       />
-    </aside>
+    </main>
   )
 }

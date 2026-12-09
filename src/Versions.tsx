@@ -27,7 +27,7 @@ export function Versions({
       await session.flush()
       await saveVersion(
         session.board,
-        name.trim() || '画布版本 ' + (versions.length + 1),
+        name.trim() || '画布页版本 ' + (versions.length + 1),
       )
       setName('')
       await reload()
@@ -41,7 +41,7 @@ export function Versions({
   return (
     <div className="version-list">
       <h2>命名快照</h2>
-      <p className="minor">保存当前画布的一个版本，之后可以打开为独立副本。</p>
+      <p className="minor">保存当前页的一个版本，之后可在这张画布中打开为独立页面。</p>
       <form
         onSubmit={(e) => {
           e.preventDefault()

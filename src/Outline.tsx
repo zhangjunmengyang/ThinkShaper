@@ -37,7 +37,8 @@ function buildTree(items: Entry[], editor: Editor) {
   return { rows, children }
 }
 
-export function Outline({ items, editor, boardId, selected, onRead, onInfo, onMenu }: {
+export function Outline({ items, editor, boardId, selected, onRead, onInfo, onMenu, sources }: {
+  sources?:(query:string)=>React.ReactNode
   items: Entry[]; editor: Editor; boardId: string; selected: string | null
   onRead: (id: string, topic?: string) => void; onInfo: (entry: Entry) => void
   onMenu: (entry: Entry, event: MouseEvent) => void
@@ -95,7 +96,7 @@ export function Outline({ items, editor, boardId, selected, onRead, onInfo, onMe
   return <>
     <label className="file-search"><Search size={15}/><input aria-label="搜索文件或主题" placeholder="搜索文件"
       value={query} onChange={e => {setQuery(e.target.value);setSearchFolds({})}} /></label>
-    <div className="file-outline-scroll"><ul className="file-list file-outline" aria-label="文件与主题">{branch(undefined,0)}</ul>
+    <div className="file-outline-scroll">{sources?.(query)}<ul className="file-list file-outline" aria-label="文件与主题">{branch(undefined,0)}</ul>
       {(!items.length || matches?.size === 0) && <p className="minor">{matches ? '没有匹配的文件或主题' : '画布中还没有文件'}</p>}
     </div>
   </>

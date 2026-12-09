@@ -1,11 +1,14 @@
+import { openCodeChannel } from '../../integrations/opencode/session.mjs'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { knowledgeService, requestBytes } from '../../server/knowledge.mjs'
-import { skillLibrary } from '../../server/skills.mjs'
+import { knowledgeService, requestBytes } from '../knowledge.mjs'
+import { skillLibrary } from '../skills.mjs'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
-import { configDir, listModels, loadModels } from './model-config.mjs'
+import { clipOrigin } from '../browser-clip.mjs'
+import { captureService } from '../collection.mjs'
+import { configDir, listModels } from './model-config.mjs'
 
 import {
   clients,
@@ -31,41 +34,41 @@ const allowed = (request) => {
 }
 function providerError(raw) {
   const msg = String(raw)
+  if (/unsupported model/.test(msg)) return '当前模型接口不受支持，请切换模型。'
+  if (/OpenCode (startup|events|session|MCP)|Cannot find module|spawn .*ENOENT/.test(msg))
+    return 'OpenCode 或画布工具连接失败，请重试。'
   if (/401|403|unauthori|api key|credential/i.test(msg))
     return '模型网关鉴权失败，请检查本机的模型凭据。'
   if (/429|rate limit/i.test(msg)) return '模型网关请求过于频繁，请稍后重试。'
   if (/timeout|timed out/i.test(msg)) return '模型网关响应超时。'
   return '模型网关未完成本次回复，请重试或切换模型。'
 }
-export function attachPiServer(
-  httpServer,
-  { dir = configDir, desktopKey } = {},
-) {
+export function attachAgentServer(httpServer, { dir = configDir, desktopKey } = {}) {
+  const collection = captureService(process.env.THINKSHAPER_COLLECTION_DIR || dir)
+  httpServer.once('close', collection.close)
   const library = skillLibrary(dir)
   const knowledge = knowledgeService(dir)
   const links = new Map()
+  const artifacts = new Map()
   const sockets = new WebSocketServer({
     noServer: true,
-    maxPayload: 128 * 1024,
+    maxPayload: 192 * 1024,
     perMessageDeflate: false,
   })
   const upgrade = (request, socket, head) => {
-    if (request.url?.split('?')[0] !== '/api/pi/chat') return
+    if (request.url?.split('?')[0] !== '/api/agent/chat') return
     if (!allowed(request) || !request.headers.origin) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
       return
     }
-    sockets.handleUpgrade(request, socket, head, (ws) =>
-      sockets.emit('connection', ws, request),
-    )
+    sockets.handleUpgrade(request, socket, head, (ws) => sockets.emit('connection', ws, request))
   }
   httpServer.on('upgrade', upgrade)
   sockets.on('connection', (ws, request) => {
     const pending = new Map()
-    let session,
-      boardId,
+    let boardId,
+      openCode,
       conversationId,
-      modelId,
       turn,
       link,
       command,
@@ -81,13 +84,15 @@ export function attachPiServer(
     }
     const rpc = (method, args) =>
       new Promise((resolve, reject) => {
-        if (disposed || (!link && (!turn || turn.cancelled)))
-          return reject(Error('画布连接已关闭'))
+        if (disposed || (!link && (!turn || turn.cancelled))) return reject(Error('画布连接已关闭'))
         const id = randomUUID()
-        const timer = setTimeout(() => {
-          pending.delete(id)
-          reject(Error('读取画布超时'))
-        }, method === 'extract' ? 31 * 60 * 1000 : 30000)
+        const timer = setTimeout(
+          () => {
+            pending.delete(id)
+            reject(Error('读取画布超时'))
+          },
+          method === 'extract' ? 31 * 60 * 1000 : 30000,
+        )
         pending.set(id, {
           resolve: (v) => {
             clearTimeout(timer)
@@ -100,21 +105,17 @@ export function attachPiServer(
         })
         send({ type: 'tool', id, method, args, boardId })
       })
-    const workspace = Object.fromEntries(
-      methods.map((k) => [k, (args) => rpc(k, args)]),
-    )
+    const workspace = Object.fromEntries(methods.map((k) => [k, (args) => rpc(k, args)]))
     ws.on('close', () => {
       disposed = true
       if (cleanup) void cleanup()
       if (link) links.delete(link)
-      if (turn) turn.cancelled = true
-      failPending()
-      if (session) {
-        void session
-          .abort()
-          .finally(() => session?.dispose())
-          .catch(() => {})
+      openCode?.dispose()
+      if (turn) {
+        turn.cancelled = true
+        turn.controller.abort()
       }
+      failPending()
     })
     ws.on('error', () => ws.close())
     ws.on('message', async (raw) => {
@@ -130,9 +131,7 @@ export function attachPiServer(
         const callback = pending.get(m.id)
         if (callback) {
           pending.delete(m.id)
-          m.error
-            ? callback.reject(Error(String(m.error).slice(0, 300)))
-            : callback.resolve(m.value)
+          m.error ? callback.reject(Error(String(m.error).slice(0, 300))) : callback.resolve(m.value)
         }
         return
       }
@@ -169,11 +168,15 @@ export function attachPiServer(
         }
         return
       }
+      if (m.type === 'decision') {
+        if (!turn?.cancelled) await turn?.reply?.(m)
+        return
+      }
       if (m.type === 'cancel') {
         if (turn) {
           turn.cancelled = true
+          turn.controller.abort()
           failPending()
-          void session?.abort().catch(() => {})
         }
         return
       }
@@ -185,7 +188,9 @@ export function attachPiServer(
         m.text.length > 16000 ||
         typeof m.boardId !== 'string' ||
         (m.conversationId !== undefined &&
-          (typeof m.conversationId !== 'string' || !m.conversationId.length || m.conversationId.length > 128)) ||
+          (typeof m.conversationId !== 'string' ||
+            !m.conversationId.length ||
+            m.conversationId.length > 128)) ||
         (conversationId !== undefined && conversationId !== (m.conversationId ?? 'main')) ||
         (boardId && boardId !== m.boardId)
       ) {
@@ -194,104 +199,32 @@ export function attachPiServer(
       }
       boardId = m.boardId
       conversationId = m.conversationId ?? 'main'
-      const current = (turn = { cancelled: false })
-      let unsubscribe
+      const current = (turn = { cancelled: false, controller: new AbortController() })
       try {
-        if (!session || modelId !== m.modelId) {
-          const catalog = await loadModels(dir)
-          const chosen = m.modelId
-            ? catalog.models.find((x) => x.id === m.modelId)
-            : catalog.preferred
-          if (!chosen) {
-            send({
-              type: 'error',
-              message: '当前画布模型尚未配置，请先导入本机网关。',
-            })
-            return
-          }
-          session?.dispose()
-          session = undefined
-          if (current.cancelled || disposed) return
-          const { createCanvasSession } = await import('./index.mjs')
-          if (disposed || current.cancelled) return
-          const opened = await createCanvasSession(workspace, {
-            agentDir: dir,
-            model: chosen.model,
-            modelRuntime: catalog.runtime,
-            thinkingLevel: catalog.thinkingLevel,
-          })
-          if (disposed || current.cancelled) {
-            opened.session.dispose()
-            return
-          }
-          session = opened.session
-          modelId = m.modelId
-          if (Array.isArray(m.history)) {
-            const recent = m.history
-              .slice(-8)
-              .filter(
-                (x) =>
-                  x &&
-                  ['user', 'assistant'].includes(x.role) &&
-                  typeof x.text === 'string',
-              )
-              .map((x) => ({ role: x.role, text: x.text.slice(0, 800) }))
-            if (recent.length)
-              await session.sendCustomMessage(
-                {
-                  customType: 'thinkshaper-recent-chat',
-                  content: JSON.stringify(recent),
-                  display: false,
-                },
-                { triggerTurn: false },
-              )
-          }
+        if (typeof m.profile !== 'string' || !/^[a-f0-9-]{36}$/i.test(m.profile)) {
+          send({ type: 'error', message: '本地会话标识无效，请刷新后重试。' })
+          return
         }
-        let skill = ''
-        if (m.skill) {
-          const selected = (await library.list()).find(item => item.name === m.skill)
-          if (!selected) { send({type:'error', message:'所选技能已移除，请重新选择。'}); return }
-          const instructions = await library.get(selected.name)
-          skill = '\n\n本轮使用技能 '+selected.name+'：\n'+instructions.slice(0,3200)
-          if (instructions.length > 3200) skill += '\n[使用 skill_read 按 offset=3200 续读此技能]'
-
-        }
-        const name = session.model?.name
-        send({ type: 'started', model: name })
-        unsubscribe = session.subscribe((e) => {
-          if (current.cancelled) return
-          if (
-            e.type === 'message_update' &&
-            e.assistantMessageEvent?.type === 'text_delta'
-          )
-            send({ type: 'delta', text: e.assistantMessageEvent.delta })
+        openCode ??= openCodeChannel({
+          dir,
+          library,
+          workspace,
+          send,
+          scope: [request.headers.origin, m.profile, boardId, conversationId],
+          async attach({ name, bytes }) {
+            const token = randomUUID()
+            artifacts.set(token, bytes)
+            try {
+              return await rpc('attachFile', { name, token })
+            } finally {
+              artifacts.delete(token)
+            }
+          },
         })
-        const reference =
-          typeof m.reference === 'string'
-            ? '\n引用的画布文件 ref：' + m.reference.slice(0, 160)
-            : ''
-        if (!current.cancelled)
-          await session.prompt(m.text + reference + skill, {
-            expandPromptTemplates: false,
-          })
-        const last = session.messages.at(-1)
-        if (current.cancelled) return
-        if (
-          last?.role !== 'assistant' ||
-          last.stopReason === 'error' ||
-          last.stopReason === 'aborted'
-        )
-          throw Error(last?.errorMessage || '模型中断')
-        send({
-          type: 'done',
-          text: session.getLastAssistantText() || '已完成画布操作。',
-          model: name,
-        })
+        await openCode.prompt(m, current)
       } catch (err) {
-        if (!current.cancelled)
-          send({ type: 'error', message: providerError(err.message) })
+        if (!current.cancelled) send({ type: 'error', message: providerError(err.message) })
       } finally {
-        unsubscribe?.()
         if (current.cancelled && !disposed) send({ type: 'cancelled' })
         if (turn === current) turn = undefined
       }
@@ -304,33 +237,102 @@ export function attachPiServer(
   })
   return async (req, res, next) => {
     const path = req.url?.split('?')[0] || ''
+    if (path.startsWith('/api/agent/artifacts/')) {
+      const token = path.slice('/api/agent/artifacts/'.length)
+      const bytes = artifacts.get(token)
+      if (!allowed(req) || !bytes || req.method !== 'GET') return res.writeHead(404).end()
+      res
+        .writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Length': bytes.length,
+        })
+        .end(bytes)
+      return
+    }
+    const clipRequest = path === '/api/clipper/destinations' || path === '/api/clipper/captures'
+    if (clipRequest || path === '/api/collection' || path.startsWith('/api/collection/')) {
+      const permitted = clipRequest
+        ? req.method === 'POST' &&
+          req.headers.origin === clipOrigin &&
+          loopback.has(new URL('http://' + req.headers.host).hostname)
+        : allowed(req) && (req.method === 'GET' || req.headers.origin)
+      if (!permitted) {
+        res.writeHead(403).end()
+        return
+      }
+      try {
+        await collection.handle(req, res, path, new URL(req.url, 'http://localhost').searchParams)
+      } catch (e) {
+        if (!res.headersSent && !res.destroyed)
+          res
+            .writeHead(400, { 'Content-Type': 'application/json' })
+            .end(JSON.stringify({ error: e.message }))
+      }
+      return
+    }
     if (path === '/api/skills' || path.startsWith('/api/knowledge/')) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       res.setHeader('Cache-Control', 'no-store')
       if (!allowed(req) || (req.method === 'POST' && !req.headers.origin)) {
-        res.writeHead(403).end('{}'); return
+        res.writeHead(403).end('{}')
+        return
       }
-      const params = new URL(req.url,'http://localhost').searchParams
+      const params = new URL(req.url, 'http://localhost').searchParams
       try {
         const artifact = /^\/api\/knowledge\/bundles\/([0-9a-f-]{36})\.zip$/.exec(path)
         if (artifact && req.method === 'GET') {
-          const file = join(dir,'knowledge',artifact[1]+'.zip')
-          if (!await stat(file).then(f => f.isFile(), () => false)) { res.writeHead(404).end('{}'); return }
-          res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="knowledge.zip"'})
-          createReadStream(file).on('error',()=>res.destroy()).pipe(res); return
+          const file = join(dir, 'knowledge', artifact[1] + '.zip')
+          if (
+            !(await stat(file).then(
+              (f) => f.isFile(),
+              () => false,
+            ))
+          ) {
+            res.writeHead(404).end('{}')
+            return
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="knowledge.zip"',
+          })
+          createReadStream(file)
+            .on('error', () => res.destroy())
+            .pipe(res)
+          return
         }
         let output
         if (path === '/api/skills' && req.method === 'GET')
-          output = params.has('name') ? {body:await library.get(params.get('name'), params.get('file') || 'SKILL.md')} : {skills:await library.list()}
-        else if (path === '/api/skills' && req.method === 'POST' && req.headers['content-type']?.startsWith('application/json'))
-          output = await library.install(JSON.parse((await requestBytes(req,1024*1024)).toString()).files)
-        else if (path === '/api/knowledge/status' && req.method === 'GET') output = await knowledge.status()
-        else if (path === '/api/knowledge/extract' && req.method === 'POST' && req.headers['content-type'] === 'application/octet-stream')
-          output = await knowledge.processFile(req,res,params)
-        else { res.writeHead(404).end('{}'); return }
+          output = params.has('name')
+            ? { body: await library.get(params.get('name'), params.get('file') || 'SKILL.md') }
+            : await library.overview({
+                local: params.get('local') === '1',
+                refresh: params.get('refresh') === '1',
+              })
+        else if (
+          path === '/api/skills' &&
+          req.method === 'POST' &&
+          req.headers['content-type']?.startsWith('application/json')
+        )
+          output = await library.install(
+            JSON.parse((await requestBytes(req, 1024 * 1024)).toString()).files,
+          )
+        else if (path === '/api/knowledge/status' && req.method === 'GET')
+          output = await knowledge.status()
+        else if (
+          path === '/api/knowledge/extract' &&
+          req.method === 'POST' &&
+          req.headers['content-type'] === 'application/octet-stream'
+        )
+          output = await knowledge.processFile(req, res, params)
+        else {
+          res.writeHead(404).end('{}')
+          return
+        }
         if (!res.destroyed) res.end(JSON.stringify(output))
       } catch (error) {
-        if (!res.destroyed) res.writeHead(400).end(JSON.stringify({error:error.message}))
+        if (!res.destroyed) res.writeHead(400).end(JSON.stringify({ error: error.message }))
       }
       return
     }
@@ -349,8 +351,7 @@ export function attachPiServer(
       }
       return
     }
-    if (path !== '/api/pi/models' && path !== '/api/pi/local-agents')
-      return next()
+    if (path !== '/api/agent/models' && path !== '/api/agent/local-agents') return next()
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     if (!allowed(req)) {
@@ -358,7 +359,7 @@ export function attachPiServer(
       res.end('{}')
       return
     }
-    if (path === '/api/pi/local-agents') {
+    if (path === '/api/agent/local-agents') {
       if (!desktopKey || req.headers['x-thinkshaper-desktop'] !== desktopKey) {
         res.writeHead(404).end()
         return

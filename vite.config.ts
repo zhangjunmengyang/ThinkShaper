@@ -1,3 +1,4 @@
+import { chatStyle } from './scripts/chat-style.mjs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ const engine = fileURLToPath(
     import.meta.url,
   ),
 )
-import { piServer } from './scripts/pi-server.mjs'
+import { agentServer } from './scripts/agent-server.mjs'
 export default defineConfig({
   base: './',
   server: { watch: { ignored: ['**/release/**', '**/test-results/**', '**/playwright-report/**'] } },
@@ -23,7 +24,7 @@ export default defineConfig({
       )
       .digest('hex')
       .slice(0, 8),
-  plugins: [sceneRenderer(), react(), piServer()],
+  plugins: [sceneRenderer(), react(), agentServer(), chatStyle()],
   optimizeDeps: { include: ['@floating-ui/dom', '@milkdown/kit/preset/gfm', '@milkdown/kit/prose', '@milkdown/crepe', '@milkdown/kit/core', '@milkdown/kit/prose/state', '@milkdown/kit/prose/tables',
     '@milkdown/kit/plugin/listener', '@milkdown/kit/plugin/upload', '@milkdown/kit/preset/commonmark', '@milkdown/kit/utils'],
     rolldownOptions: { plugins: [sceneRenderer()] } },

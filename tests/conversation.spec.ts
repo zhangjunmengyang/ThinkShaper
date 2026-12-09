@@ -6,7 +6,7 @@ test('窄面板可搜索和切换模型，流式和历史消息使用相同 Mark
     { id: 'first', name: '默认模型' },
     { id: 'second', name: '一个用于检查窄面板宽度的长模型名称' },
   ]
-  await page.route('**/api/pi/models', (route) =>
+  await page.route('**/api/agent/models', (route) =>
     route.fulfill({ json: { models, defaultModel: 'first' } }),
   )
   const markdown = [
@@ -16,7 +16,7 @@ test('窄面板可搜索和切换模型，流式和历史消息使用相同 Mark
   ].join('\n')
   let sentModel = ''
   let finish!: () => void
-  await page.routeWebSocket('**/api/pi/chat', (ws) => {
+  await page.routeWebSocket('**/api/agent/chat', (ws) => {
     ws.onMessage((raw) => {
       sentModel = JSON.parse(String(raw)).modelId
       ws.send(JSON.stringify({ type: 'started', model: models[1].name }))
@@ -24,14 +24,14 @@ test('窄面板可搜索和切换模型，流式和历史消息使用相同 Mark
       finish = () => ws.send(JSON.stringify({ type: 'done', model: models[1].name, text: markdown }))
     })
   })
-  await page.goto('/')
+  await page.goto('/#canvas')
   const openChat = page.getByRole('button', { name: '画布对话', exact: true })
   await openChat.click()
   await expect(page.getByTitle('切换对话或便签')).toHaveCount(0)
   await page.getByRole('button', { name: '整理一份资料' }).click()
   await expect(page.getByLabel('画布对话输入')).toHaveValue('请把这份资料整理成一张思维导图。')
   await page.getByTitle('引用画布文件').click()
-  const picker = page.getByRole('button', { name: /选择对话模型/ })
+  const picker = page.getByRole('combobox', { name: /选择对话模型/ })
   await picker.click()
   const search = page.getByRole('combobox', { name: '搜索模型' })
   await expect(search).toBeFocused()
@@ -67,13 +67,13 @@ test('窄面板可搜索和切换模型，流式和历史消息使用相同 Mark
 })
 
 test('旧会话、新会话和后台回复各自保留上下文，切换和刷新恢复草稿', async ({ page }) => {
-  await page.route('**/api/pi/models', (route) => route.fulfill({
+  await page.route('**/api/agent/models', (route) => route.fulfill({
     json: { models: [{ id: 'test', name: '测试模型' }], defaultModel: 'test' },
   }))
   type Prompt = { text: string; conversationId: string; history: { role: string; text: string }[] }
   const prompts: Prompt[] = []
   let finishOld!: () => void
-  await page.routeWebSocket('**/api/pi/chat', (ws) => {
+  await page.routeWebSocket('**/api/agent/chat', (ws) => {
     ws.onMessage((raw) => {
       const prompt: Prompt = JSON.parse(String(raw))
       prompts.push(prompt)
@@ -83,7 +83,7 @@ test('旧会话、新会话和后台回复各自保留上下文，切换和刷�
       else finish()
     })
   })
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const pageId = 'page:page'
   const snapshot = { excalidraw: { version: 1, pageId, pages: [{ id: pageId, name: '画布' }],
@@ -94,7 +94,7 @@ test('旧会话、新会话和后台回复各自保留上下文，切换和刷�
   })
   const chat = page.getByRole('complementary', { name: '画布对话' })
   const input = chat.getByRole('textbox', { name: '画布对话输入' })
-  const history = chat.getByRole('dialog', { name: '历史会话' })
+  const history = page.getByRole('dialog', { name: '历史会话' })
   const send = async (text: string) => {
     await input.fill(text)
     await input.press('Enter')
@@ -143,8 +143,60 @@ test('旧会话、新会话和后台回复各自保留上下文，切换和刷�
   await page.keyboard.press('Escape')
   await expect(history).toHaveCount(0)
   await importBoard('另一张画布', [])
-  await expect(page.getByRole('button', { name: /另一张画布/ }).first()).toBeVisible()
+  await expect(page.getByRole('button',{name:'画布页菜单'})).toContainText('另一张画布')
   await chat.getByRole('button', { name: '历史会话' }).click()
   await expect(history.getByRole('button')).toHaveCount(0)
   await expect(history.getByText(/发出第一条消息后/)).toBeVisible()
+})
+
+test('画布引用随消息发送，工具状态与终端输出在同一条回复中更新', async ({ page }) => {
+  await page.route('**/api/agent/models', (route) =>
+    route.fulfill({ json: { models: [{ id: 'demo', name: '测试模型' }], defaultModel: 'demo' } }),
+  )
+  let prompt: { reference?: string; text: string } | undefined
+  let finish!: () => void
+  await page.routeWebSocket('**/api/agent/chat', (ws) => {
+    ws.onMessage((raw) => {
+      prompt = JSON.parse(String(raw))
+      const step = { id: 'op1', name: 'bash', state: 'running', target: 'ls -l' }
+      ws.send(JSON.stringify({ type: 'started', model: '测试模型' }))
+      ws.send(JSON.stringify({ type: 'step', step }))
+      finish = () => {
+        ws.send(
+          JSON.stringify({
+            type: 'step',
+            step: { ...step, state: 'completed', detail: 'notes.md\noutline.md', duration: 200 },
+          }),
+        )
+        ws.send(JSON.stringify({ type: 'done', text: '整理完成。' }))
+      }
+    })
+  })
+  await page.goto('/#canvas')
+  await page.getByRole('tree', { name: '体验设计' }).waitFor()
+  const panel = page.getByRole('complementary', { name: '画布对话' })
+  await panel.getByRole('button', { name: '整理一份资料' }).click()
+  await page.getByRole('option', { name: /体验设计.md/ }).click()
+  await expect(panel.getByTitle('取消引用')).toBeVisible()
+  const input = panel.getByLabel('画布对话输入')
+  await input.press('Shift+Enter')
+  expect(prompt).toBeUndefined()
+  await input.press('Enter')
+  await expect(panel.getByRole('button', { name: /正在执行.*1 步/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  expect(prompt?.reference).toBeTruthy()
+  expect(prompt?.text).toBe('请把这份资料整理成一张思维导图。')
+  await expect(panel.getByTitle('取消引用')).toHaveCount(0)
+  finish()
+  const group = panel.getByRole('button', { name: /执行记录.*1 步/ })
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await group.click()
+  await panel.getByRole('button', { name: /运行命令.*ls/ }).click()
+  const terminal = panel.locator('[data-slot=terminal-block]')
+  await expect(terminal).toContainText('outline.md')
+  await expect(terminal.getByRole('button', { name: '复制输出' })).toBeVisible()
+  await expect(panel.locator('.aui-assistant-action-bar-root')).toBeVisible()
+  await expect(panel.locator('[data-slot=aui_message-group] details, .agent-log summary')).toHaveCount(0)
 })

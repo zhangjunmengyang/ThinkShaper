@@ -182,3 +182,38 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.skill-toolbar,
+.skill-use {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.skill-toolbar {
+  margin-bottom: 12px;
+}
+.skills-page .skill-toolbar .skill-search {
+  flex: 1 1 150px;
+  max-width: 380px;
+  margin: 0 auto 0 0;
+}
+.skill-toolbar .skill-search:focus-within {
+  border-color: #a691ba;
+  box-shadow: 0 0 0 2px #a691ba24;
+}
+.skill-toolbar .skill-search input:focus {
+  outline: none;
+}
+.skill-toolbar .catalog-tabs span {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.skill-use span {
+  font-size: 12px;
+  color: var(--mute);
+}
+.skill-row strong,
+.skill-row small {
+  overflow-wrap: anywhere;
+}

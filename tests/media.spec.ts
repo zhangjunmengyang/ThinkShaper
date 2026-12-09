@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 test('图片拖入画布，视频从工具栏插入、原位播放和拖动，刷新后仍可回放', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const rail = page.getByRole('navigation', { name: '画布工具' })
   const picker = rail.getByRole('button', { name: '添加图片' })

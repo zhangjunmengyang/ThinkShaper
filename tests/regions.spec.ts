@@ -10,12 +10,12 @@ async function drag(page: Page, x: number, y: number, dx: number, dy: number) {
 for (const mode of ['trackpad', 'mouse']) {
   test('按鼠标落点拖动区域、区域标题和跨边界便签 · ' + mode, async ({ page }) => {
     await page.addInitScript((value) => localStorage.setItem('thinkshaper-input', value), mode)
-    await page.goto('/')
+    await page.goto('/#canvas')
     await page.getByRole('tree', { name: '体验设计' }).waitFor()
-    await page.locator('.board-title').click()
-    await page.getByRole('button', { name: '新建空白画布' }).click()
-    await page.getByLabel('画布名称').fill('区域落点测试')
-    await page.getByRole('button', { name: '创建画布', exact: true }).click()
+    await page.getByRole('button', {name:'画布页菜单'}).click()
+    await page.getByRole('button', { name: '新建画布页' }).click()
+    await page.getByLabel('画布页名称').fill('区域落点测试')
+    await page.getByRole('button', { name: '创建画布页', exact: true }).click()
     await expect(page.locator('.board-title')).toContainText('区域落点测试')
     const rail = page.getByRole('navigation', { name: '画布工具' })
     const region = rail.getByRole('button', { name: '区域', exact: true })
@@ -90,7 +90,7 @@ for (const mode of ['trackpad', 'mouse']) {
 }
 
 test('区域工具下从导图主题按下可以直接移动导图', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const face = page.getByRole('treeitem', { name: '体验设计', exact: true }).locator('.mind-map-face')
   await face.click({ trial: true })
   await page.getByRole('button', { name: '区域', exact: true }).click()
@@ -104,12 +104,12 @@ test('区域工具下从导图主题按下可以直接移动导图', async ({ pa
 })
 
 test('三层区域可在画布创建、整组移动，并按同一目录重新打开', async ({page}) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', {name:'体验设计'}).waitFor()
-  await page.locator('.board-title').click()
-  await page.getByRole('button', {name:'新建空白画布'}).click()
-  await page.getByLabel('画布名称').fill('多级区域')
-  await page.getByRole('button',{name:'创建画布',exact:true}).click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
+  await page.getByRole('button', {name:'新建画布页'}).click()
+  await page.getByLabel('画布页名称').fill('多级区域')
+  await page.getByRole('button',{name:'创建画布页',exact:true}).click()
   await expect(page.locator('.board-title')).toContainText('多级区域')
   const rail = page.getByRole('navigation',{name:'画布工具'})
   const region = rail.getByRole('button',{name:'区域',exact:true})

@@ -1,3 +1,6 @@
+import { attachFile } from './canvas-commands'
+import { projectIdOf } from './boards'
+import {collectionRequest, type CaptureRow, type Capture} from './collection'
 import { processMedia } from './knowledge'
 import {
   type BoardSession,
@@ -230,7 +233,35 @@ export function createWorkspaceTools(
       }
       return result
     })
+  const findFolder='finds:'
+  const projectParams=()=>new URLSearchParams({kind:'find',scope:projectIdOf(session.board)})
+  async function projectFind(ref:string) {
+    const id=ref.slice(findFolder.length)
+    if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('请从画布见闻目录选取具体资料')
+    const entry=await collectionRequest<Capture>('/'+id+'?'+projectParams())
+    if(entry.kind!=='find' || entry.scope!==projectIdOf(session.board))throw Error('这份见闻不属于当前画布')
+    return entry
+  }
+  async function findDirectory(q:Query) {
+    const params=projectParams()
+    if(q.match)params.set('q',q.match)
+    if(q.cursor) {
+      if(!/^f\d+$/.test(q.cursor))throw Error('无效的见闻目录游标')
+      params.set('before',q.cursor.slice(1))
+    }
+    const page=await collectionRequest<{items:CaptureRow[];next:number|null}>('?'+params)
+    const records=page.items.map(item=>({ref:findFolder+item.id,kind:'file',name:short(item.title,36),path:'画布见闻/'+short(item.title,36),description:short(item.excerpt,40)}))
+    const result=pageRows(records,{view:'directory'},'find',undefined,q.limit)
+    if(result.items.length && (result.items.length<records.length || page.next))result.next='f'+page.items[result.items.length-1].seq
+    return result
+  }
   async function fileSource(source?: string, sourceExpect?: string) {
+    if(source?.startsWith(findFolder)){
+      const entry=await projectFind(source)
+      const tag=stamp(entry.id)+'@'+entry.revision
+      if((sourceExpect ?? seen.get(source) ?? tag)!==tag)throw stale()
+      return {sourceId:source,sourceName:entry.title,sourceRevision:entry.revision,originCaptureId:entry.id}
+    }
     const origin = source ? lookup(source) : undefined
     if (source && !origin) throw Error('来源文件不存在，请重新查看目录')
     if (origin?.kind === 'folder' || (sourceExpect && !origin))
@@ -296,6 +327,21 @@ export function createWorkspaceTools(
     | undefined
   let lastRead: { key: string; text: string; position: LinePosition } | undefined
   return {
+    async attachFile({name,token}: {name:string;token:string}, signal?:AbortSignal) {
+      if (!/^[a-f0-9-]{36}$/i.test(token)) throw Error('无效的附件标识')
+      const response = await fetch('/api/agent/artifacts/' + token, {signal})
+      if (!response.ok) throw Error('附件传输失败')
+      const file = new File([await response.blob()], name)
+      return session.queueFileAction(async () => {
+        await session.refresh()
+        signal?.throwIfAborted()
+        if (editor.disposed || editor.getInstanceState().isReadonly) throw Error('当前画布不可写')
+        const at = freePosition(editor)
+        const ref = await attachFile(editor, file, {x:at.x+220, y:at.y+175})
+        await session.flush(actor,true)
+        return {ref,path:lookup(ref)?.path || name}
+      })
+    },
     async extract({path, target, mode = 'extract'}: {path:string; target:string; mode?:'extract'|'compile'}, signal?: AbortSignal) {
       const source = lookup(path)
       pathParts(target)
@@ -314,11 +360,18 @@ export function createWorkspaceTools(
     },
     async list(q: Query = {}) {
       await session.refresh()
+      if(q.path===findFolder)return findDirectory(q)
+      let findCount=0
+      if(!q.path && !q.history && !q.kind && !q.match && !q.by && !q.since && !q.color) {
+        const params=projectParams()
+        params.set('view','count')
+        try { findCount=(await collectionRequest<{count:number}>('?'+params)).count } catch { /* Local canvas files remain readable offline. */ }
+      }
       const all = files(),
         key = stamp(
           JSON.stringify([
             session.board.id,
-            session.board.revision,
+            session.board.revision,findCount,
             { ...q, cursor: undefined, limit: undefined },
           ]),
         )
@@ -430,7 +483,7 @@ export function createWorkspaceTools(
           ? {
               view: 'map',
               canvas: {
-                name: short(session.board.title || '未命名画布', 32),
+                name: short(session.board.title || '未命名画布页', 32),
                 description: short(
                   canvasDescription(session.board.description, all),
                   48,
@@ -443,6 +496,7 @@ export function createWorkspaceTools(
             }
           : { view: 'directory' },
       }
+      if(findCount)directory.rows.unshift({ref:findFolder,name:'画布见闻',path:'画布见闻',kind:'folder',description:findCount+' 份资料'})
       return pageRows(directory.rows, directory.header, key, q.cursor, q.limit)
     },
     async read({
@@ -467,6 +521,16 @@ export function createWorkspaceTools(
       cursor?: string
     }) {
       await session.refresh()
+      if(path.startsWith(findFolder)){
+        if(version!==undefined || topic)throw Error('见闻资料请按当前版本读取')
+        const item=await projectFind(path), tag=stamp(item.id)+'@'+item.revision
+        const previous=expect ?? ((column || (offset??0)>(scope==='lines'?1:0)) ? seen.get(path) : undefined)
+        if(previous && previous!==tag)throw stale()
+        seen.set(path,tag)
+        if(scope==='metadata')return {ref:path,view:'metadata',kind:'file',name:short(item.title),description:short(item.note),source:short(item.url || item.filename),etag:tag}
+        const text=[item.title,item.note,item.knowledge || item.originalText,item.url || item.filename].filter(Boolean).join('\n\n')
+        return scope==='lines' ? pageLines(text,tag,offset,column,limit) : pageText(text,{ref:path,view:'content',etag:tag},offset,limit)
+      }
       if (path === '.' && (scope === 'metadata' || scope === 'lines') && version === undefined) {
         const b = session.board
         const tag = stamp(b.id) + '@' + b.revision

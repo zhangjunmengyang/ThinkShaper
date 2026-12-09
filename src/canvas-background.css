@@ -1,0 +1,83 @@
+.top-left:has(.menu) {
+  z-index: 8;
+}
+.top-left .menu {
+  width: min(242px, calc(100vw - 36px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.canvas-background {
+  padding: 4px 6px 7px;
+}
+.background-heading,
+.background-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.background-heading {
+  color: #64616c;
+  font-size: 12px;
+  padding: 0 3px 5px;
+}
+.background-heading input {
+  width: 72px;
+  font:
+    11px/1.5 ui-monospace,
+    monospace;
+  color: var(--mute, #777880);
+  text-align: center;
+  background: #f5f4f7;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 2px;
+}
+.canvas-background .background-colors > :is(button, label) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14.28%;
+  min-width: 0;
+  min-height: 29px;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.background-colors i {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  box-shadow: inset 0 0 0 1px #29233226;
+  color: #40384d;
+}
+.background-colors :is([aria-pressed='true'], [data-active]) i {
+  outline: 1.5px solid #746687;
+  outline-offset: 1px;
+}
+.canvas-background .background-colors i svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+  color: inherit;
+}
+.background-colors label:focus-within i,
+.background-colors button:focus-visible i {
+  outline: 2px solid #9077b5;
+  outline-offset: 2px;
+}
+.background-colors input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.board-context .canvas-background {
+  margin: 4px 2px 0;
+  padding: 7px 0 2px;
+  border-top: 1px solid #e9e8ec;
+}

@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { resolve, extname, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { attachPiServer } from '../integrations/pi/server.mjs'
+import { attachAgentServer } from '../server/agent/server.mjs'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const mime = {
@@ -11,6 +11,7 @@ const mime = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
+  '.zip': 'application/zip',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
@@ -62,12 +63,14 @@ const server = createServer((req, res) => {
     res.end()
   })
 })
-const api = attachPiServer(server, {
+const api = attachAgentServer(server, {
   desktopKey: process.env.THINKSHAPER_DESKTOP_SESSION,
 })
 server.listen(port, '127.0.0.1', () =>
   console.log('READY ' + server.address().port),
 )
+// Run the exit hooks that stop OpenCode when AppKit or a web process manager sends SIGTERM.
+for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => process.exit(0))
 // The window owns the runtime, including when macOS terminates it abruptly.
 if (desktop) {
   process.stdin.resume()

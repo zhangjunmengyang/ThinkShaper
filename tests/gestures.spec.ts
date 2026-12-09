@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 test('吸附排序、跨导图移动整支、一次撤销', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const face = (name: string) =>
     page.getByRole('treeitem', { name, exact: true }).locator('rect').first()
   await face('体验设计').waitFor()
@@ -80,7 +80,7 @@ test('只看画布不触发保存，正在编辑的主题刷新后可恢复', as
       return put.call(this, value, ...options)
     }
   })
-  await page.goto('/')
+  await page.goto('/#canvas')
   const root = page
     .getByRole('treeitem', { name: '体验设计', exact: true })
     .locator('rect')
@@ -109,7 +109,7 @@ test('只看画布不触发保存，正在编辑的主题刷新后可恢复', as
 })
 
 test('从导图内部留白框选多个子节点，批量删除后一次撤销', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const node = (name: string) =>
     page.getByRole('treeitem', { name, exact: true })
   const drag = async () => {
@@ -154,7 +154,7 @@ test('从导图内部留白框选多个子节点，批量删除后一次撤销',
 })
 
 test('框选擦到根节点即选中，混选子节点后删除整张导图可一次撤销', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const tree = page.getByRole('tree', { name: '体验设计', exact: true })
   const root = tree.getByRole('treeitem', { name: '体验设计', exact: true })
   const child = tree.getByRole('treeitem', { name: '空间布局', exact: true })
@@ -187,7 +187,7 @@ test('框选擦到根节点即选中，混选子节点后删除整张导图可�
 })
 
 test('仅有根节点的导图也显示框选反馈', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page.mouse.click(950, 700, { button: 'right' })
   await page.getByRole('menuitem', { name: '新建思维导图' }).click()
@@ -209,7 +209,7 @@ test('仅有根节点的导图也显示框选反馈', async ({ page }) => {
 })
 
 test('拖出组件在落点创建，重叠的导图上仍可拖动缩放手柄', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const rail = page.getByRole('navigation', { name: '画布工具' })
   const face = page
     .getByRole('treeitem', { name: '体验设计', exact: true })
@@ -277,7 +277,7 @@ test('拖出组件在落点创建，重叠的导图上仍可拖动缩放手柄',
   expect(Math.abs(after.x - box.x) + Math.abs(after.y - box.y)).toBeLessThan(2)
   await drop('思维导图', 850, 210)
   await page.getByLabel('主题名称').fill('拖放位置')
-  await page.locator('.board-title').click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
   await expect
     .poll(async () => {
       const map = (await page
@@ -293,7 +293,7 @@ test('拖出组件在落点创建，重叠的导图上仍可拖动缩放手柄',
 })
 
 test('鼠标模式拖动空白平移，Shift 拖过节点边缘仍可框选', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const view = page.getByRole('group', { name: '视图控制' })
   await view.getByRole('button', { name: '输入方式' }).click()
   await page.getByRole('menuitemradio', { name: /鼠标/ }).click()
@@ -340,12 +340,12 @@ test('按下后层的便签时抬起，拖放和刷新后仍在最前面', async
       return put.call(this, value, ...args)
     }
   })
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
-  await page.locator('.board-title').click()
-  await page.getByRole('button', { name: '新建空白画布' }).click()
-  await page.getByLabel('画布名称').fill('桌面')
-  await page.getByRole('button', { name: '创建画布', exact: true }).click()
+  await page.getByRole('button', {name:'画布页菜单'}).click()
+  await page.getByRole('button', { name: '新建画布页' }).click()
+  await page.getByLabel('画布页名称').fill('桌面')
+  await page.getByRole('button', { name: '创建画布页', exact: true }).click()
   await expect(page.locator('.board-title')).toContainText('桌面')
   const note = page.getByRole('navigation', { name: '画布工具' }).getByRole('button', { name: '便签', exact: true })
   const stack = () => page.evaluate(() => (window as any).paperStack as {text: string; x: number}[] || [])
@@ -378,7 +378,7 @@ test('按下后层的便签时抬起，拖放和刷新后仍在最前面', async
 })
 
 test('双指捏合以指间位置为中心，跟随移动并保留最终比例', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const root = page
     .getByRole('treeitem', { name: '体验设计', exact: true })
     .locator('rect')

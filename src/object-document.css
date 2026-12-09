@@ -232,3 +232,5 @@
 [data-note-zoom] > .document-bar { background:transparent; backdrop-filter:none; }
 .docked-document:focus { outline:0; }
 .workspace:has(.file-document-pane) > .selection-tools { visibility:hidden; }
+
+.document-origin-link { margin-top:24px; padding:6px 0; font-size:12px; text-decoration:underline; color:var(--mute); }

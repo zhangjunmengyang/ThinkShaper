@@ -19,7 +19,7 @@ test('同名子节点换序后仍指向各自的文档', () => {
 })
 
 test('从子节点切换文档与导图，在两种视图修改同一支', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const node = (name: string) =>
     page.getByRole('treeitem', { name, exact: true })
   await node('交互节奏').locator('.mind-map-face').click()
@@ -70,7 +70,7 @@ test('从子节点切换文档与导图，在两种视图修改同一支', async
 })
 
 test('给附件写 Markdown 并保留原件，历史版本和冲突均可读', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page
     .locator('input[type=file][multiple]')
@@ -121,7 +121,7 @@ test('给附件写 Markdown 并保留原件，历史版本和冲突均可读', a
 test('拖动附件移动卡片，点击附件可打开原件与 Markdown 文档', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page
     .locator('input[type=file][multiple]')
@@ -150,7 +150,7 @@ test('拖动附件移动卡片，点击附件可打开原件与 Markdown 文档'
 })
 
 test('外部修改分支后文档保留本机草稿，重新打开能读到新版', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const face = page.getByRole('treeitem', { name: '交互节奏', exact: true })
   await face.locator('.mind-map-face').click()
   const topic = await face.getAttribute('data-topic')
@@ -187,7 +187,7 @@ test('外部修改分支后文档保留本机草稿，重新打开能读到新�
 })
 
 test('旧版自建 Markdown 卡原位转为便签，编辑和恢复保留引用与正文', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await expect(page.getByRole('button', { name: '新建文档' })).toHaveCount(0)
   const id = 'shape:legacy-markdown', pageId = 'page:page'
@@ -250,7 +250,7 @@ test('旧版自建 Markdown 卡原位转为便签，编辑和恢复保留引用�
 test('旧便签保留原正文与描述，迁移到固定的标题和首段引用', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const id = await page.evaluate(async () => {
     const fs = (window as any).thinkshaper.workspace()
@@ -333,7 +333,7 @@ test('旧便签保留原正文与描述，迁移到固定的标题和首段引�
 test('画布内粘贴多行到便签，结束编辑后首行作封面，正文保留', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const tool = page
     .getByRole('navigation', { name: '画布工具' })
@@ -399,7 +399,7 @@ test('导图列表调整层级时保留节点原有正文和标识', () => {
 for (const outline of [false, true]) {
   test(`${outline ? '思维导图' : 'Markdown'} 文档点击、选字和失焦时保留排版`, async ({ page }) => {
     await page.setViewportSize({ width: 850, height: 650 })
-    await page.goto('/')
+    await page.goto('/#canvas')
     const tree = page.getByRole('treeitem', { name: '体验设计', exact: true })
     await tree.waitFor()
     const source = '# 排版验收\n\n' + '长段落内容。'.repeat(28) +
@@ -448,7 +448,7 @@ for (const outline of [false, true]) {
 }
 
 test('大纲新行输入拼音和确认中文时保持同一文字起点', async ({page, browserName}) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree',{name:'体验设计'}).waitFor()
   await page.getByRole('navigation',{name:'工作区导航'}).getByRole('button',{name:'画布文件夹'}).click()
   const directory = page.getByRole('region',{name:'画布文件夹'})
@@ -501,7 +501,7 @@ test('大纲新行输入拼音和确认中文时保持同一文字起点', async
 })
 
 test('双击子节点就地编辑，双击根节点进入同一份大纲', async ({page}) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const node = (name: string) => page.getByRole('treeitem', {name, exact:true})
   await node('交互节奏').locator('.mind-map-face').dblclick()
   const input = page.getByRole('textbox', {name:'主题名称'})
@@ -518,7 +518,7 @@ test('双击子节点就地编辑，双击根节点进入同一份大纲', async
 })
 
 test('便签摘要同步到文件描述，保留后续引用和正文', async ({page}) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', {name:'体验设计'}).waitFor()
   const result = await page.evaluate(async () => {
     const fs = (window as any).thinkshaper.workspace()
@@ -537,7 +537,7 @@ test('便签摘要同步到文件描述，保留后续引用和正文', async ({
 })
 
 test('文件夹和大纲共用一棵树，展开只作用于侧栏，文件和主题单击打开', async ({page}) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   const canvas = page.getByRole('tree',{name:'体验设计'})
   await canvas.waitFor()
   await page.evaluate(async () => {
@@ -608,7 +608,7 @@ test('文件夹和大纲共用一棵树，展开只作用于侧栏，文件和�
 test('正文的斜杠菜单、待办、高亮块和公式可编辑并重新打开', async ({page}) => {
   const path = '竞品调研.md'
   const content = '# 竞品调研\n\n> 摘要\n\n- [ ] 确定竞品名单\n- [x] 截图归档\n\n半径 $r$。\n\n$$\nA=1\n$$\n\n`$literal$`\n\n调研结论'
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', {name:'体验设计'}).waitFor()
   await page.evaluate(args => (window as any).thinkshaper.workspace().write(args), {path,content})
   await page.getByRole('button',{name:'画布文件夹',exact:true}).click()
@@ -658,7 +658,7 @@ test('正文的斜杠菜单、待办、高亮块和公式可编辑并重新打�
 
 test('编辑 Markdown 表格行列，在单元格粘贴图片并在刷新后恢复', async ({page}) => {
   const path = '产品对比.md'
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', {name:'体验设计'}).waitFor()
   await page.evaluate(args => (window as any).thinkshaper.workspace().write(args), {
     path,content:'# 产品对比\n\n| 产品 | 截图 |\n| --- | --- |\n| A |  |',
@@ -703,7 +703,7 @@ test('编辑 Markdown 表格行列，在单元格粘贴图片并在刷新后恢�
 
 test('通过斜杠在表格单元格内选择本地图片', async ({page}) => {
   const path = '表格插图.md'
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', {name:'体验设计'}).waitFor()
   await page.evaluate(args => (window as any).thinkshaper.workspace().write(args), {
     path, content:'# 表格插图\n\n| 截图 | 说明 |\n| --- | --- |\n|  | 原型 |',
@@ -728,7 +728,7 @@ test('通过斜杠在表格单元格内选择本地图片', async ({page}) => {
 for (const docked of [false, true]) {
   test(`命令菜单在${docked ? '文件分栏' : '窄窗口全屏文档'}中不溢出，表格命令保留同一张表`, async ({ page }) => {
     await page.setViewportSize(docked ? { width: 1150, height: 660 } : { width: 620, height: 500 })
-    await page.goto('/')
+    await page.goto('/#canvas')
     await page.getByRole('tree', { name: '体验设计' }).waitFor()
     const path = '表格菜单验收.md'
     const content = '# 表格菜单验收\n\n> 摘要\n\n正文起点\n\n| 名称 | 截图 | 对照 |\n| --- | --- | --- |\n| A | 同级 |  |\n| B |  | 保留 |\n\n' + '后续内容\n\n'.repeat(18)

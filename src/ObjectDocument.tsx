@@ -22,13 +22,14 @@ export function ObjectDocument({
   onNavigate,
   onReturn,
   docked,
-  beforeLeave,
+  beforeLeave,onSource,
 }: {
   editor: Editor
   session: BoardSession
   target: DocumentTarget
   onNavigate: (target: DocumentTarget) => void
   onReturn: () => void
+  onSource?: (id:string)=>void
   docked?: boolean
   beforeLeave?: RefObject<(() => Promise<boolean>) | null>
 }) {
@@ -43,6 +44,7 @@ export function ObjectDocument({
     [editor, target.id, version],
   )
   const shape = editor.getShape(target.id)
+  const originId=shape?.meta.collectionId || shape?.meta.originCaptureId
   const topics = shape?.props.topics as Topic[] | undefined
   const current = topics?.find((t) =>
     target.topic ? t.id === target.topic : !t.parent,
@@ -194,6 +196,9 @@ export function ObjectDocument({
               writable={writable && !busy} legacyDescription={shape.meta.workspaceDescription} />
           : <MarkdownSurface value={draft?.text ?? markdown} onChange={editing.change}
               writable={writable && !busy} bullets={!!topics} />)}
+        {onSource && typeof originId==='string' && <button className="document-origin-link" onClick={async()=>{
+          if(await editing.flush())onSource(originId)
+        }}>{shape?.meta.collectionKind==='thought'?'查看原始闪念':'查看原始见闻'}</button>}
       </main>
     </dialog>
   )

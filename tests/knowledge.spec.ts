@@ -2,23 +2,23 @@ import { test, expect } from '@playwright/test'
 
 // The production HTTP service supplies the skill catalog; only model inference is replaced.
 test('侧栏技能用于同一个画布会话，发送前可撤掉', async ({ page }) => {
-  await page.route('**/api/pi/models', (route) =>
+  await page.route('**/api/agent/models', (route) =>
     route.fulfill({
       json: { models: [{ id: 'test', name: '测试' }], defaultModel: 'test' },
     }),
   )
   const packets: { skill?: string; conversationId: string }[] = []
-  await page.routeWebSocket('**/api/pi/chat', (ws) =>
+  await page.routeWebSocket('**/api/agent/chat', (ws) =>
     ws.onMessage((raw) => {
       packets.push(JSON.parse(String(raw)))
       ws.send(JSON.stringify({ type: 'done', text: '已整理' }))
     }),
   )
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   const open = page.getByRole('button', { name: '技能', exact: true })
   await open.click()
-  const lib = page.getByRole('complementary', { name: '画布技能' })
+  const lib = page.getByRole('main', { name: '技能库' })
   await lib.getByRole('textbox', { name: '搜索技能' }).fill('多模态')
   await lib.getByRole('button', { name: /多模态资料整理/ }).click()
   await expect(lib.getByText(/canvas_extract/).first()).toBeVisible()
@@ -37,9 +37,9 @@ test('侧栏技能用于同一个画布会话，发送前可撤掉', async ({ pa
 })
 
 test('专业技能可在侧栏读取随包参考文档并回到技能入口', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('button', { name: '技能', exact: true }).click()
-  const lib = page.getByRole('complementary', { name: '画布技能' })
+  const lib = page.getByRole('main', { name: '技能库' })
   await expect(
     lib.locator('.skill-group').first().locator('.skill-row'),
   ).toHaveCount(14)
@@ -57,7 +57,7 @@ test('专业技能可在侧栏读取随包参考文档并回到技能入口', as
 })
 
 test('识别结果可以预览、生成导图并在原件上回读', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#canvas')
   await page.getByRole('tree', { name: '体验设计' }).waitFor()
   await page.route('**/api/knowledge/extract?**', async (route) => {
     expect(route.request().method()).toBe('POST')

@@ -1,4 +1,4 @@
-import { hasVisionModel } from '../integrations/pi/model-config.mjs'
+import { hasVisionModel } from './agent/model-config.mjs'
 import { openVisionBridge } from './vision-bridge.mjs'
 import { spawn } from 'node:child_process'
 import {

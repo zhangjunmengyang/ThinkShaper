@@ -203,6 +203,9 @@ export function mergeBoards(
         ? disk.description
         : draft.description,
     title: base.title === draft.title ? disk.title : draft.title,
+    backgroundColor: base.backgroundColor === draft.backgroundColor
+      ? disk.backgroundColor
+      : draft.backgroundColor,
     messages,
     conversationStarts: { ...disk.conversationStarts, ...draft.conversationStarts },
     conflicts: [...conflicts.values()],

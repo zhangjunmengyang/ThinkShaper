@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { configDir } from './model-config.mjs'
+import { configDir } from '../server/agent/model-config.mjs'
 
 const source =
   process.argv[2] ||

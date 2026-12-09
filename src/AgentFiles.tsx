@@ -123,7 +123,7 @@ export function AgentFiles({
         {reply?.canvas && (
           <button
             className="icon small"
-            title="画布信息"
+            title="画布页信息"
             onClick={() => open({ name: reply.canvas!.name, metadata: true })}
           >
             <Info />

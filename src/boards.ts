@@ -8,16 +8,42 @@ import {
 } from './file-history'
 import { createNonSecureContextUuid as uuid } from './canvas/uuid'
 import { cleanDescription } from './files'
-import { chatDraftKey, chatHistory, conversationOf, firstConversation } from './chat-history'
+import {
+  chatDraftKey,
+  chatHistory,
+  conversationOf,
+  firstConversation,
+} from './chat-history'
 export type Camera = { x: number; y: number; z: number }
+export type AgentStep = {
+  id: string
+  name: string
+  target?: string
+  detail?: string
+  duration?: number
+  state: 'running' | 'completed' | 'error' | 'cancelled'
+}
 export type Message = {
+  steps?: AgentStep[]
+  engine?: string
   role: 'user' | 'assistant'
   text: string
   model?: string
   conversationId?: string
   time?: number
 }
+export type ShapeProject = {
+  id: string
+  title: string
+  description?: string
+  created: number
+}
+export const projectIdOf = (board: { id: string; projectId?: string }) =>
+  board.projectId || board.id
 export type Board = {
+  projectId?: string
+  backgroundColor?: string
+  sample?: boolean
   id: string
   title: string
   description?: string
@@ -30,7 +56,7 @@ export type Board = {
   messages: Message[]
   conversationStarts?: Record<string, number>
 }
-export const newBoard = (title = '未命名画布', description = ''): Board => ({
+export const newBoard = (title = '未命名画布页', description = ''): Board => ({
   id: uuid(),
   title,
   description: cleanDescription(description),
@@ -38,9 +64,12 @@ export const newBoard = (title = '未命名画布', description = ''): Board => 
   updated: Date.now(),
   messages: [],
 })
-type Summary = Pick<Board, 'id' | 'title' | 'updated'>
+export type BoardSummary = Pick<
+  Board,
+  'id' | 'projectId' | 'title' | 'updated' | 'description'
+>
 const db = new Promise<IDBDatabase>((resolve, reject) => {
-  const req = indexedDB.open('thinkshaper-boards', 3)
+  const req = indexedDB.open('thinkshaper-boards', 4)
   req.onupgradeneeded = () => {
     for (const name of ['boards', 'index'])
       if (!req.result.objectStoreNames.contains(name))
@@ -57,21 +86,37 @@ const db = new Promise<IDBDatabase>((resolve, reject) => {
     const journal = fresh
       ? createLog('changes')
       : req.transaction!.objectStore('changes')
-    const log = createLog('log')
-    const heads = req.result.createObjectStore('heads', {
-      keyPath: ['boardId', 'id'],
-    })
-    heads.createIndex('board', 'boardId')
-    if (!fresh) {
-      const scan = journal.openCursor()
-      scan.onsuccess = () => {
-        const cursor = scan.result
-        if (!cursor) return
-        const { value, ...meta } = cursor.value
-        log.put(meta)
-        if (meta.action !== '冲突稿') heads.put(meta)
-        cursor.continue()
+    if (!req.result.objectStoreNames.contains('log')) {
+      const log = createLog('log')
+      const heads = req.result.createObjectStore('heads', {
+        keyPath: ['boardId', 'id'],
+      })
+      heads.createIndex('board', 'boardId')
+      if (!fresh) {
+        const scan = journal.openCursor()
+        scan.onsuccess = () => {
+          const cursor = scan.result
+          if (!cursor) return
+          const { value, ...meta } = cursor.value
+          log.put(meta)
+          if (meta.action !== '冲突稿') heads.put(meta)
+          cursor.continue()
+        }
       }
+    }
+    const projects = req.result.createObjectStore('projects', { keyPath: 'id' })
+    const scan = req.transaction!.objectStore('boards').openCursor()
+    scan.onsuccess = () => {
+      const cursor = scan.result
+      if (!cursor) return
+      const board: Board = cursor.value
+      projects.put({
+        id: board.id,
+        title: board.title,
+        description: board.description,
+        created: board.updated,
+      })
+      cursor.continue()
     }
   }
   req.onerror = () => reject(req.error)
@@ -92,7 +137,32 @@ async function read<T>(store: string, key?: string): Promise<T> {
   })
 }
 export const listBoards = async () =>
-  (await read<Summary[]>('index')).sort((a, b) => b.updated - a.updated)
+  (await read<BoardSummary[]>('index')).sort((a, b) => b.updated - a.updated)
+let publishedCatalog = ''
+let publishing = Promise.resolve()
+function publishClipCatalog(projects: ShapeProject[]) {
+  // Web and WKWebView keep separate IndexedDB catalogs. Publish only the names needed by the clipper.
+  const key = 'thinkshaper-clip-profile'
+  let profile = localStorage.getItem(key)
+  if (!profile) localStorage.setItem(key, (profile = uuid()))
+  const body = JSON.stringify({
+    profile, client: window.thinkshaperDesktopKey ? 'mac' : 'web',
+    projects: projects.map(({ id, title }) => ({ id, title })),
+  })
+  publishing = publishing.then(async () => {
+    if (publishedCatalog === body) return
+    const r = await fetch('/api/collection/clip-catalog', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+      signal: AbortSignal.timeout(5000),
+    })
+    if (r.ok) publishedCatalog = body
+  }).catch(() => {})
+}
+export async function listProjects() {
+  const projects = await read<ShapeProject[]>('projects')
+  publishClipCatalog(projects)
+  return projects
+}
 export const getBoard = (id: string) => read<Board | undefined>('boards', id)
 export type FileMeta = Omit<FileVersion, 'value'>
 export async function fileHead(
@@ -165,7 +235,7 @@ async function write(
   const database = await db
   return new Promise<{ board: Board; merged: boolean }>((resolve, reject) => {
     const tx = database.transaction(
-      ['boards', 'index', 'changes', 'log', 'heads'],
+      ['boards', 'index', 'changes', 'log', 'heads', 'projects'],
       'readwrite',
     )
     const store = tx.objectStore('boards'),
@@ -217,7 +287,11 @@ async function write(
           for (const row of fileChanges(undefined, disk, '你')) record(row)
         for (const row of fileChanges(disk, result, actor)) {
           const restoredFrom = restores?.get(row.id)
-          record(restoredFrom === undefined ? row : { ...row, action: '恢复', restoredFrom })
+          record(
+            restoredFrom === undefined
+              ? row
+              : { ...row, action: '恢复', restoredFrom },
+          )
         }
         for (const c of result.conflicts || [])
           if (!disk?.conflicts?.some((old) => old.key === c.key))
@@ -231,9 +305,24 @@ async function write(
               actor: c.actor,
               value: c.draft,
             })
+        if (!disk) {
+          const owners = tx.objectStore('projects')
+          const ownerId = projectIdOf(result)
+          const check = owners.getKey(ownerId)
+          check.onsuccess = () => {
+            if (!check.result)
+              owners.add({
+                id: ownerId,
+                title: result.title,
+                created: result.updated,
+              })
+          }
+        }
         store.put(result)
         tx.objectStore('index').put({
           id: result.id,
+          projectId: projectIdOf(result),
+          description: result.description,
           title: result.title,
           updated: result.updated,
           revision: result.revision,
@@ -253,6 +342,82 @@ async function write(
       )
   })
 }
+// Check and insert in the same transaction so two first-launch tabs share one starter.
+async function insertProject(
+  title: string,
+  description: string,
+  starter: boolean,
+) {
+  const database = await db
+  return new Promise<{ project: ShapeProject; board: Board }>(
+    (resolve, reject) => {
+      const tx = database.transaction(
+        ['projects', 'boards', 'index'],
+        'readwrite',
+      )
+      const board = newBoard(starter ? title : '首页')
+      board.projectId = board.id
+      board.sample = starter
+      const project: ShapeProject = {
+        id: board.id,
+        title: title.trim(),
+        description: cleanDescription(description),
+        created: board.updated,
+      }
+      let result = { project, board }
+      const boards = tx.objectStore('boards')
+      const insert = () => {
+        tx.objectStore('projects').add(project)
+        boards.add(board)
+        tx.objectStore('index').add({
+          id: board.id,
+          projectId: project.id,
+          title: board.title,
+          updated: board.updated,
+          revision: 0,
+        })
+      }
+      if (starter) {
+        const req = tx.objectStore('index').openKeyCursor()
+        req.onsuccess = () => {
+          if (!req.result) return insert()
+          const existing = boards.get(req.result.primaryKey)
+          existing.onsuccess = () => {
+            const owner = tx
+              .objectStore('projects')
+              .get(projectIdOf(existing.result))
+            owner.onsuccess = () => {
+              result = { project: owner.result, board: existing.result }
+            }
+          }
+        }
+      } else insert()
+      tx.oncomplete = () => resolve(result)
+      tx.onabort = () => reject(tx.error)
+    },
+  )
+}
+export async function ensureStarterProject() {
+  await insertProject('体验设计手记', '', true)
+}
+export async function createEmptyProject(title: string, description = '') {
+  const { project } = await insertProject(title, description, false)
+  await listProjects()
+  return project
+}
+export async function saveProject(project: ShapeProject) {
+  const database = await db
+  return new Promise<void>((resolve, reject) => {
+    const tx = database.transaction('projects', 'readwrite')
+    tx.objectStore('projects').put(project)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+}
+export async function persistNewCanvas(board: Board, projectId: string) {
+  const draft = { ...board, projectId, revision: 0 }
+  return (await write(draft, draft, '你', uuid())).board
+}
 const recoveryKey = (id: string) => 'thinkshaper-recovery:' + id
 export class BoardSession {
   board: Board
@@ -266,19 +431,32 @@ export class BoardSession {
   }
   newConversation() {
     const current = this.activeConversation
-    const hasMessages = this.board.messages.some((m) => conversationOf(m) === current)
-    if (!hasMessages && !sessionStorage.getItem(chatDraftKey(this.board.id, current))) return
+    const hasMessages = this.board.messages.some(
+      (m) => conversationOf(m) === current,
+    )
+    if (
+      !hasMessages &&
+      !sessionStorage.getItem(chatDraftKey(this.board.id, current))
+    )
+      return
     const id = uuid()
     const starts = this.board.conversationStarts || {}
-    this.change({ conversationStarts: {
-      ...starts,
-      [current]: starts[current] ?? (hasMessages ? 0 : Date.now()),
-      [id]: Date.now(),
-    } })
+    this.change({
+      conversationStarts: {
+        ...starts,
+        [current]: starts[current] ?? (hasMessages ? 0 : Date.now()),
+        [id]: Date.now(),
+      },
+    })
     this.selectConversation(id)
   }
   appendMessage(conversationId: string, message: Message) {
-    this.change({ messages: [...this.board.messages, { ...message, conversationId, time: Date.now() }] })
+    this.change({
+      messages: [
+        ...this.board.messages,
+        { ...message, conversationId, time: Date.now() },
+      ],
+    })
   }
   private base: Board
   private dirty = false
@@ -307,7 +485,10 @@ export class BoardSession {
     const key = 'thinkshaper-chat:' + board.id
     const remembered = sessionStorage.getItem(key) || localStorage.getItem(key)
     const history = chatHistory(board)
-    this.activeConversation = history.find((row) => row.id === remembered)?.id || history[0]?.id || firstConversation
+    this.activeConversation =
+      history.find((row) => row.id === remembered)?.id ||
+      history[0]?.id ||
+      firstConversation
     try {
       const camera = JSON.parse(
         sessionStorage.getItem('thinkshaper-camera:' + board.id) || 'null',
@@ -378,6 +559,7 @@ export class BoardSession {
       Pick<
         Board,
         | 'title'
+        | 'backgroundColor'
         | 'description'
         | 'snapshot'
         | 'camera'
@@ -401,6 +583,7 @@ export class BoardSession {
       'messages' in patch ||
       'conversationStarts' in patch ||
       'title' in patch ||
+      'backgroundColor' in patch ||
       'conflicts' in patch ||
       'description' in patch
     )
@@ -413,10 +596,17 @@ export class BoardSession {
   }
   queueFileAction<T>(work: () => Promise<T>): Promise<T> {
     const result = this.fileActions.then(work)
-    this.fileActions = result.then(() => {}, () => {})
+    this.fileActions = result.then(
+      () => {},
+      () => {},
+    )
     return result
   }
-  flush(actor = '你', protectedWrite = false, restores?: ReadonlyMap<string, number>): Promise<void> {
+  flush(
+    actor = '你',
+    protectedWrite = false,
+    restores?: ReadonlyMap<string, number>,
+  ): Promise<void> {
     clearTimeout(this.timer)
     this.startedAt = 0
     if (this.writing) return this.writing
@@ -496,8 +686,9 @@ export class BoardSession {
     return this.writing
   }
 }
-export async function initialBoard() {
+export async function initialBoard(preferred?: string) {
   const active =
+    preferred ||
     sessionStorage.getItem('thinkshaper-active') ||
     localStorage.getItem('thinkshaper-active')
   if (active) {
@@ -514,6 +705,7 @@ export async function initialBoard() {
         !equivalent(
           [
             draft.title,
+            draft.backgroundColor,
             draft.description,
             draft.messages,
             draft.conversationStarts,
@@ -522,6 +714,7 @@ export async function initialBoard() {
           ],
           [
             saved.title,
+            saved.backgroundColor,
             saved.description,
             saved.messages,
             saved.conversationStarts,
@@ -538,6 +731,7 @@ export async function initialBoard() {
         } else {
           const fork = {
             ...draft,
+            projectId: projectIdOf(draft),
             id: uuid(),
             revision: 0,
             title: draft.title + '（恢复副本）',
@@ -549,9 +743,13 @@ export async function initialBoard() {
       if (result) return result
     }
     if (saved) return saved
+    if (preferred) throw Error('找不到这一页')
   }
   const list = await listBoards()
-  return (list[0] && (await getBoard(list[0].id))) || newBoard('体验设计手记')
+  return (
+    (list[0] && (await getBoard(list[0].id))) ||
+    (await insertProject('体验设计手记', '', true)).board
+  )
 }
 export function readBoardFile(text: string, name: string): Board {
   const raw = JSON.parse(text)
@@ -571,14 +769,23 @@ export function readBoardFile(text: string, name: string): Board {
       cleanDescription(raw.description),
     ),
     snapshot,
+    ...(typeof raw.backgroundColor === 'string' && /^#[0-9a-f]{6}$/i.test(raw.backgroundColor)
+      ? { backgroundColor: raw.backgroundColor.toLowerCase() }
+      : {}),
     ...(camera &&
     [camera.x, camera.y, camera.z].every(Number.isFinite) &&
     camera.z > 0
       ? { camera }
       : {}),
-    conversationStarts: Object.fromEntries(Object.entries(raw.conversationStarts || {}).filter(
-      ([id, time]) => id.length > 0 && id.length <= 128 && typeof time === 'number' && Number.isFinite(time),
-    )) as Record<string, number>,
+    conversationStarts: Object.fromEntries(
+      Object.entries(raw.conversationStarts || {}).filter(
+        ([id, time]) =>
+          id.length > 0 &&
+          id.length <= 128 &&
+          typeof time === 'number' &&
+          Number.isFinite(time),
+      ),
+    ) as Record<string, number>,
     messages: Array.isArray(raw.messages)
       ? raw.messages.filter(
           (m: Message) =>

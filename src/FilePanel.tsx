@@ -1,3 +1,7 @@
+import { ProjectFinds } from './ProjectFinds'
+import { CaptureDetail } from './CaptureDetail'
+import type { Capture } from './collection'
+import { listProjects, projectIdOf } from './boards'
 import { Outline } from './Outline'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -36,18 +40,24 @@ export function FilePanel({
   editor,
   session,
   restore,
-  onAdd,
+  onAdd, onFinds, onPlace,onSource,
   onClose,
   onNotice,
 }: {
   editor: Editor
   session: BoardSession
   restore: (b: Board) => void
+  onSource:(id:string)=>void
+  onFinds: () => void
+  onPlace: (item:Capture) => Promise<void>
   onAdd: () => void
   onClose: () => void
   onNotice: (m: string) => void
 }) {
   const [document, setDocument] = useState<{id:string; topic?:string} | null>(null)
+  const [find,setFind]=useState<string|null>(null), [findVersion,refreshFinds]=useState(0)
+  const [projects,setProjects]=useState<{id:string;title:string}[]>([session.board])
+  useEffect(()=>{if(find)void listProjects().then(setProjects).catch(()=>onNotice('无法读取画布列表'))},[find,session])
   const beforeLeave = useRef<(() => Promise<boolean>) | null>(null)
   async function leave(action: () => void) {
     if (beforeLeave.current && !await beforeLeave.current()) return
@@ -56,6 +66,7 @@ export function FilePanel({
   function read(id: string, topic?: string) {
     void leave(() => {
       setDetails(false)
+      setFind(null)
       setSelected(topic ? id + '/' + topic : id)
       setDocument({id,topic})
     })
@@ -107,6 +118,7 @@ export function FilePanel({
     item && items.find((i) => i.id === editor.getShape(item.id)?.meta.sourceId)
   function showInfo(entry: Entry) {
     setDocument(null)
+    setFind(null)
     setSelected(entry.id)
     setDetails(true)
     setDescriptionEdit(null)
@@ -138,7 +150,7 @@ export function FilePanel({
     }
   }
   return (
-    <section className={'file-panel floating' + (!history && !agent && !details ? (document ? ' tree-panel with-document' : ' tree-panel') : '')} aria-label="画布文件夹">
+    <section className={'file-panel floating' + (!history && !agent && !details ? ((document || find) ? ' tree-panel with-document' : ' tree-panel') : '')} aria-label="画布文件夹">
       <header>
         <div>
           <FolderOpen size={18} />
@@ -201,6 +213,8 @@ export function FilePanel({
       ) : <>
         <div className="file-tree-page" hidden={details && !!item}>
           <Outline editor={editor} items={items} boardId={session.board.id} selected={document ? selected : null}
+            sources={query=><ProjectFinds scope={projectIdOf(session.board)} query={query} version={findVersion} selected={find}
+              onCollect={()=>void leave(onFinds)} onRead={id=>void leave(()=>{setDocument(null);setSelected(null);setDetails(false);setFind(id)})}/>}
             onRead={read}
             onInfo={entry => void leave(() => showInfo(entry))} onMenu={(entry,event) => {
               event.preventDefault()
@@ -208,9 +222,11 @@ export function FilePanel({
             }} />
           <button className="outline-add" onClick={() => void leave(onAdd)}><Plus size={15}/>新建思维导图</button>
         </div>
+        {find && <div className="file-document-pane docked-find"><CaptureDetail key={find} id={find} scope={projectIdOf(session.board)} projects={projects}
+          back={()=>setFind(null)} moved={()=>{setFind(null);refreshFinds(n=>n+1)}} onChange={()=>refreshFinds(n=>n+1)} placed={onPlace}/></div>}
         {document && <div className="file-document-pane">
           <Suspense fallback={null}><ObjectDocument key={JSON.stringify(document)} editor={editor} session={session}
-            target={document} docked beforeLeave={beforeLeave} onNavigate={next => read(next.id,next.topic)}
+            target={document} onSource={onSource} docked beforeLeave={beforeLeave} onNavigate={next => read(next.id,next.topic)}
             onReturn={() => setDocument(null)} /></Suspense>
         </div>}
         {details && item && <div className="files-split file-inspector">
