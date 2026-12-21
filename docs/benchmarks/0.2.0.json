@@ -1,0 +1,136 @@
+{
+  "commit": "06ee10cc8afc427c4b333be35c95e3606e23aedcb732c4c8ed3693f57a705a2c",
+  "cpu": "Apple M5 Pro",
+  "node": "v24.15.0",
+  "browser": "156.0.8078.157",
+  "viewport": [
+    1440,
+    900
+  ],
+  "stats": [
+    {
+      "count": 1000,
+      "kib": 205,
+      "read": 8.8,
+      "layout": 0.3,
+      "launch": 85.7,
+      "first": 137.9,
+      "opened": 226.6,
+      "pan": {
+        "p50": 16.7,
+        "p95": 17.5,
+        "max": 18
+      },
+      "zoom": {
+        "p50": 16.7,
+        "p95": 17.5,
+        "max": 17.9
+      },
+      "maxCards": 80,
+      "selection": 18,
+      "context": 1.9,
+      "write": 7.6,
+      "refresh": 76.9,
+      "narrow": {
+        "p95": 17,
+        "mounted": 24
+      }
+    },
+    {
+      "count": 10000,
+      "kib": 2078,
+      "read": 17.3,
+      "layout": 1.3,
+      "launch": 87.3,
+      "first": 155.6,
+      "opened": 244.5,
+      "pan": {
+        "p50": 16.7,
+        "p95": 17.5,
+        "max": 17.7
+      },
+      "zoom": {
+        "p50": 16.7,
+        "p95": 17.2,
+        "max": 17.6
+      },
+      "maxCards": 112,
+      "selection": 12.2,
+      "context": 12.3,
+      "write": 32.8,
+      "refresh": 112.9,
+      "narrow": {
+        "p95": 17.3,
+        "mounted": 24
+      }
+    }
+  ],
+  "tree": {
+    "count": 10000,
+    "viewport": [
+      766,
+      760
+    ],
+    "layout": 2.9,
+    "opened": 181.9,
+    "input": 30,
+    "mounted": 25,
+    "panP95": 17.1,
+    "zoomP95": 16.9,
+    "panMax": 17.6,
+    "zoomMax": 17.2,
+    "scriptPerFrame": 0.5,
+    "layoutPerFrame": 0.1,
+    "taskPerFrame": 1.4
+  },
+  "linkedTree": {
+    "sourceBytes": 179105,
+    "parse": 13,
+    "rename": 181.1,
+    "indexBytes": 385,
+    "count": 10000,
+    "viewport": [
+      766,
+      760
+    ],
+    "layout": 2.1,
+    "opened": 247.8,
+    "input": 30.2,
+    "mounted": 25,
+    "panP95": 16.9,
+    "zoomP95": 16.9,
+    "panMax": 17.6,
+    "zoomMax": 17.5,
+    "scriptPerFrame": 0.4,
+    "layoutPerFrame": 0.1,
+    "taskPerFrame": 1
+  },
+  "flights": {
+    "Markdown": {
+      "frames": 56,
+      "p95": 16.7,
+      "max": 16.8
+    },
+    "HTML": {
+      "frames": 55,
+      "p95": 16.7,
+      "max": 16.8
+    },
+    "image": {
+      "frames": 55,
+      "p95": 16.7,
+      "max": 16.8
+    },
+    "embedded": {
+      "frames": 52,
+      "p95": 16.8,
+      "max": 66.7
+    },
+    "10000 lines": {
+      "firstText": 16.6,
+      "frames": 54,
+      "p95": 16.8,
+      "max": 33.4
+    }
+  }
+}

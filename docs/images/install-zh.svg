@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="42" viewBox="0 0 168 42">
+  <title>用 Codex 安装</title>
+  <rect x=".5" y=".5" width="167" height="41" rx="10" fill="#493769" stroke="#493769"/>
+  <g transform="translate(16 11.4)scale(.8)" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l6 6-6 6m9 0h7"/></g>
+  <text x="97" y="26.5" text-anchor="middle" font-family="Helvetica Neue,Arial,PingFang SC,Microsoft YaHei,sans-serif" font-size="15" font-weight="600" fill="#ffffff">用 Codex 安装</text>
+</svg>

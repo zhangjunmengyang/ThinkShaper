@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Orbit · Search costs</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #211d33;
+      color: #f5f1ff;
+      font:
+        16px/1.5 -apple-system,
+        system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(100%, 850px, 125vh);
+      padding: 18px clamp(10px, 4vw, 32px);
+    }
+    h1 {
+      font-weight: 600;
+      font-size: clamp(21px, 4vw, 36px);
+      letter-spacing: -0.025em;
+      margin: 0 0 4px;
+    }
+    p {
+      color: #c9c5dc;
+      margin: 0 0 24px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 26px;
+    }
+    input {
+      width: 100%;
+      accent-color: #bfadfa;
+      margin: 14px 0;
+    }
+    output {
+      font-weight: 600;
+    }
+    :root[data-thinkshaper-preview] .controls {
+      display: none;
+    }
+    #summary {
+      margin: 0;
+    }
+    :root[data-thinkshaper-preview] main {
+      padding: 0;
+      width: 100%;
+    }
+  </style>
+  <main>
+    <div class="controls">
+      <h1>When does the index win?</h1>
+      <p>Example data · Total search time includes the cost of building the index.</p>
+    </div>
+    <svg
+      viewBox="0 0 384 176"
+      role="img"
+      aria-label="A scan costs 42 ms per query. An index costs 120 ms upfront and 6 ms per query."
+    >
+      <defs>
+        <linearGradient id="area" x2="0" y2="1">
+          <stop stop-color="#b29aff" stop-opacity=".4" />
+          <stop offset="1" stop-color="#b29aff" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <g fill="#faf7ff" font-size="12" font-weight="550">
+        <circle cx="21" cy="21" r="4" fill="#b99bff" />
+        <text x="31" y="25">Scan</text>
+        <circle cx="88" cy="21" r="4" fill="#6bdfcc" />
+        <text x="98" y="25">Index</text>
+        <text x="366" y="25" text-anchor="end" id="label"></text>
+      </g>
+      <path stroke="#433c57" stroke-width=".8" d="M48 47H363M48 97H363M48 147H363" />
+      <g fill="#bcb6d0" font-size="10">
+        <text x="15" y="51">420</text>
+        <text x="15" y="101">210</text>
+        <text x="27" y="151">0</text>
+        <text x="45" y="164">0</text>
+        <text x="202" y="164">5</text>
+        <text x="353" y="164">10</text>
+      </g>
+      <path d="M48 147L363 47V147Z" fill="url(#area)" />
+      <path d="M48 147L363 47" stroke="#b99bff" stroke-width="2.5" />
+      <path d="M48 118.43L363 104.14" stroke="#6bdfcc" stroke-width="2.5" />
+      <g id="marker" stroke="#fff">
+        <path d="M0 41V147" stroke-dasharray="3 3" opacity=".5" />
+        <circle id="scan" r="4" fill="#af8eff" />
+        <circle id="index" r="4" fill="#46c4ae" />
+      </g>
+    </svg>
+    <div class="controls">
+      <label for="queries">Searches per session <output id="count"></output></label>
+      <input type="range" id="queries" min="1" max="10" value="7" />
+      <p id="summary" aria-live="polite"></p>
+    </div>
+  </main>
+  <script>
+    const get = (id) => document.getElementById(id)
+    function draw() {
+      const n = Number(get('queries').value)
+      const scan = 42 * n,
+        index = 120 + 6 * n
+      get('count').textContent = n
+      get('label').textContent = n + (n === 1 ? ' query' : ' queries') + '  ·  ms'
+      get('marker').setAttribute('transform', 'translate(' + (48 + 31.5 * n) + ' 0)')
+      get('scan').setAttribute('cy', 147 - scan / 4.2)
+      get('index').setAttribute('cy', 147 - index / 4.2)
+      get('summary').textContent = 'Scan ' + scan + ' ms  ·  Index ' + index + ' ms'
+    }
+    get('queries').addEventListener('input', draw)
+    draw()
+  </script>
+</html>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="122" height="42" viewBox="0 0 122 42">
+  <title>试用示例</title>
+  <rect x=".5" y=".5" width="121" height="41" rx="10" fill="#f3f0fa" stroke="#d9d2e7"/>
+  <g transform="translate(16 11.4)scale(.8)" fill="none" stroke="#45335f" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 12 8-12 8z"/></g>
+  <text x="74" y="26.5" text-anchor="middle" font-family="Helvetica Neue,Arial,PingFang SC,Microsoft YaHei,sans-serif" font-size="15" font-weight="600" fill="#45335f">试用示例</text>
+</svg>

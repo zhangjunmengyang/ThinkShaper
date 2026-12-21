@@ -1,0 +1,96 @@
+{
+  "format": "thinkshaper",
+  "version": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "board",
+      "title": "Orbit  /  Offline search",
+      "body": "",
+      "parent": null
+    },
+    {
+      "id": "brief",
+      "kind": "file",
+      "title": "Search brief",
+      "body": "Some readers search once. Others keep going.\nShould we build an index when a notebook opens?",
+      "parent": "root",
+      "path": "brief.md",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "model",
+      "kind": "file",
+      "title": "Cost explorer",
+      "body": "",
+      "parent": "root",
+      "path": "cost.html",
+      "x": 515,
+      "y": -18,
+      "from": "brief"
+    },
+    {
+      "id": "options",
+      "kind": "map",
+      "title": "Search",
+      "body": "",
+      "parent": "root",
+      "x": -6,
+      "y": 231
+    },
+    {
+      "id": "scan",
+      "kind": "topic",
+      "title": "Scan",
+      "body": "Read every note on each query.",
+      "parent": "options"
+    },
+    {
+      "id": "startup-s",
+      "kind": "topic",
+      "title": "0 ms upfront",
+      "body": "",
+      "parent": "scan"
+    },
+    {
+      "id": "cost-s",
+      "kind": "topic",
+      "title": "42 ms / query",
+      "body": "",
+      "parent": "scan"
+    },
+    {
+      "id": "index",
+      "kind": "topic",
+      "title": "Index",
+      "body": "Build once per session, then reuse the index.",
+      "parent": "options"
+    },
+    {
+      "id": "startup-i",
+      "kind": "topic",
+      "title": "120 ms upfront",
+      "body": "",
+      "parent": "index"
+    },
+    {
+      "id": "cost-i",
+      "kind": "topic",
+      "title": "6 ms / query",
+      "body": "",
+      "parent": "index"
+    },
+    {
+      "id": "question",
+      "kind": "note",
+      "title": "The tipping point",
+      "body": "Count the time spent building the index. Which option wins after one search? After four?",
+      "parent": "root",
+      "from": "model",
+      "x": 562,
+      "y": 284
+    }
+  ]
+}

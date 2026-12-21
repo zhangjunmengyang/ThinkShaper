@@ -1,0 +1,96 @@
+{
+  "format": "thinkshaper",
+  "version": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "board",
+      "title": "Orbit  /  离线搜索",
+      "body": "",
+      "parent": null
+    },
+    {
+      "id": "brief",
+      "kind": "file",
+      "title": "搜索体验设计",
+      "body": "有人只查一句话，有人会接连搜索很多次。\n要不要在打开笔记本时就建立索引？",
+      "parent": "root",
+      "path": "brief.zh-CN.md",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "model",
+      "kind": "file",
+      "title": "耗时模拟器",
+      "body": "",
+      "parent": "root",
+      "path": "cost.html",
+      "x": 515,
+      "y": -18,
+      "from": "brief"
+    },
+    {
+      "id": "options",
+      "kind": "map",
+      "title": "搜索方案",
+      "body": "",
+      "parent": "root",
+      "x": -6,
+      "y": 231
+    },
+    {
+      "id": "scan",
+      "kind": "topic",
+      "title": "逐篇扫描",
+      "body": "每次查询都要读完全部笔记。",
+      "parent": "options"
+    },
+    {
+      "id": "startup-s",
+      "kind": "topic",
+      "title": "启动 0 ms",
+      "body": "",
+      "parent": "scan"
+    },
+    {
+      "id": "cost-s",
+      "kind": "topic",
+      "title": "每次 42 ms",
+      "body": "",
+      "parent": "scan"
+    },
+    {
+      "id": "index",
+      "kind": "topic",
+      "title": "建立索引",
+      "body": "每次打开笔记本时构建一次，之后复用。",
+      "parent": "options"
+    },
+    {
+      "id": "startup-i",
+      "kind": "topic",
+      "title": "启动 120 ms",
+      "body": "",
+      "parent": "index"
+    },
+    {
+      "id": "cost-i",
+      "kind": "topic",
+      "title": "每次 6 ms",
+      "body": "",
+      "parent": "index"
+    },
+    {
+      "id": "question",
+      "kind": "note",
+      "title": "第几次搜索开始划算？",
+      "body": "把建立索引的时间也算上。只查一次选哪种？查四次呢？",
+      "parent": "root",
+      "from": "model",
+      "x": 562,
+      "y": 284
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 264" width="1200" height="264" fill="none">
+  <title>ThinkShaper</title>
+  <desc>Project files, a mind map and a chart linked across a dotted canvas.</desc>
+  <defs>
+    <radialGradient id="surface"><stop stop-color="#14141b"/><stop offset="1" stop-color="#1d1a28"/></radialGradient>
+    <radialGradient id="fade"><stop offset=".3" stop-color="black"/><stop offset="1" stop-color="white"/></radialGradient>
+    <mask id="edges"><rect width="1200" height="264" fill="url(#fade)"/></mask>
+    <pattern id="grid" x="9" y="9" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#484354"/>
+    </pattern>
+    <linearGradient id="ink" x2=".6" y2="1"><stop stop-color="#fffaff"/><stop offset="1" stop-color="#dad0ec"/></linearGradient>
+    <linearGradient id="chip" x2=".6" y2="1"><stop stop-color="#dbcafa"/><stop offset="1" stop-color="#9a7ac0"/></linearGradient>
+    <linearGradient id="wash" x2="0" y2="1"><stop stop-color="#bca3fc" stop-opacity=".38"/><stop offset="1" stop-color="#bca3fc" stop-opacity="0"/></linearGradient>
+    <filter id="shadow" x="-60%" y="-60%" width="220%" height="240%">
+      <feDropShadow dy="6" stdDeviation="6" flood-color="#1c0e39" flood-opacity=".33"/>
+      <feDropShadow dy="1" stdDeviation="1" flood-color="#251044" flood-opacity=".08"/>
+    </filter>
+    <clipPath id="edge"><rect width="1200" height="264" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="1200" height="264" fill="url(#surface)"/>
+    <rect width="1200" height="264" fill="url(#grid)" mask="url(#edges)" opacity=".68"/>
+    <g stroke="#83789c" stroke-width="2" stroke-linecap="round">
+      <path d="M-18 114C34 114 29 72 98 72H119C181 72 156 136 234 136H289M-12 195H65C115 195 116 136 201 136H233"/>
+      <path d="M932 136H962C1046 136 1016 65 1106 65S1170 122 1220 122M970 136C1022 136 1002 201 1062 201H1220"/>
+    </g>
+    <g fill="#2c2938" stroke="#83789c" stroke-width="2.5">
+      <circle cx="201" cy="136" r="5"/><circle cx="290" cy="136" r="5"/>
+      <circle cx="932" cy="136" r="5"/><circle cx="970" cy="136" r="5"/>
+    </g>
+    <!-- A Markdown sheet and a branch -->
+    <g transform="translate(87 72) rotate(-10)" filter="url(#shadow)">
+      <rect x="-44" y="-33" width="88" height="66" rx="13" fill="#2c2938" stroke="#50485f"/>
+      <path stroke="#f7f6fa" stroke-width="4.5" stroke-linecap="round" d="M-27 -14H3"/>
+      <path stroke="#b9aecf" opacity=".64" stroke-width="3.4" stroke-linecap="round" d="M-27 -1H27M-27 9H17M-27 19H23"/>
+    </g>
+    <g transform="translate(139 205) rotate(7)" filter="url(#shadow)">
+      <rect x="-40" y="-29" width="80" height="58" rx="15" fill="#43365f" stroke="#a58ce5" stroke-opacity=".7"/>
+      <g stroke="#bca3fc" stroke-width="3" stroke-linecap="round">
+        <path d="M-20 0H-9C5 0 0 -13 11 -13H18M-9 0C5 0 0 13 11 13H18"/>
+        <circle cx="-20" r="5" fill="#bca3fc"/><path d="M17 -13H25M17 13H25" stroke-width="7"/>
+      </g>
+    </g>
+    <!-- An interactive plot -->
+    <g transform="translate(1112 70) rotate(8)" filter="url(#shadow)">
+      <rect x="-60" y="-37" width="120" height="74" rx="14" fill="#2c2938" stroke="#50485f"/>
+      <path fill="url(#wash)" d="M-47 17C-23 17 -26 -7 -9 -7S11 21 34 -15L47 -21V26H-47Z"/>
+      <path d="M-47 17C-23 17 -26 -7 -9 -7S11 21 34 -15L47 -21" stroke="#bca3fc" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="34" cy="-15" r="5.5" fill="#2c2938" stroke="#bca3fc" stroke-width="3"/>
+    </g>
+    <!-- A selected code card -->
+    <g transform="translate(1064 201) rotate(-7)" filter="url(#shadow)">
+      <rect x="-41" y="-26" width="82" height="52" rx="11" fill="#2c2938" stroke="#bca3fc" stroke-width="2"/>
+      <path d="M-14 -8L-23 0L-14 8M14 -8L23 0L14 8M4 -12L-4 12" stroke="#bca3fc" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M30 15L41 48L47 35L62 31Z" stroke="#2c2938" stroke-linejoin="round" stroke-width="3" fill="#f7f6fa"/>
+    </g>
+    <!-- ThinkShaper mark and wordmark -->
+    <g transform="translate(278 40) scale(.72)" filter="url(#shadow)">
+      <g transform="rotate(-8 128 128)">
+        <path fill="url(#ink)" d="M61 97C61 76 72 65 93 65H117C124 65 128 69 128 76V105C128 121 136 129 152 129H180C188 129 192 133 192 141V158C192 181 180 193 157 193H98C74 193 61 180 61 156Z"/>
+        <rect x="146" y="60" width="49" height="49" rx="15" transform="rotate(16 170.5 84.5)" fill="url(#chip)"/>
+      </g>
+    </g>
+    <text x="439" y="161" font-family="Helvetica Neue,Helvetica,Arial,sans-serif" font-weight="700" font-size="83" textLength="457" lengthAdjust="spacingAndGlyphs" letter-spacing="-4.2" fill="#f7f6fa">ThinkShaper</text>
+  </g>
+</svg>
