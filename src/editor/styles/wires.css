@@ -1,0 +1,112 @@
+/* Keep click targets wider than the visible line, especially in the side panel. */
+.wire {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  pointer-events: stroke;
+  cursor: pointer;
+  outline: none;
+}
+.wire use {
+  stroke: transparent;
+}
+.wire text {
+  pointer-events: all;
+  cursor: text;
+}
+.wire:focus-visible,
+.wire:hover,
+.wire.current {
+  color: var(--blue);
+  stroke-width: 2.5;
+}
+.wire.current text {
+  fill: var(--blue);
+}
+.hand .wire,
+.hand .wire text {
+  pointer-events: none;
+}
+.wire-draft {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 60000;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.8;
+  stroke-dasharray: 6 4;
+}
+.wire-port {
+  position: absolute;
+  z-index: 60001;
+  cursor: crosshair;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  touch-action: none;
+}
+.wire-port::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--blue);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 2px white;
+}
+.wire-port:hover:not(:disabled) {
+  background: transparent;
+}
+.wire-port:hover::before,
+.wire-port:focus-visible::before {
+  background: var(--blue);
+  box-shadow: 0 0 0 4px var(--hi);
+}
+.wire-target.paper,
+.wire-target .tree-preview,
+.wire-target .tree-branches .central {
+  box-shadow:
+    0 0 0 2px var(--blue),
+    0 0 0 6px #315de21c;
+}
+.wire-tools {
+  max-width: calc(100% - 16px);
+}
+.wire-name {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.wire-tools .wire-name span {
+  display: block;
+  max-width: min(50vw, 300px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wire-name svg {
+  flex-shrink: 0;
+}
+.wire-tools input {
+  min-width: 0;
+  width: min(48vw, 240px);
+  padding: 4px 8px;
+  font-size: 14px;
+  color: #191b22;
+}
+.selection {
+  max-width: calc(100% - 12px);
+  overflow-x: auto;
+}
+
+.snap-guide {
+  position: absolute;
+  pointer-events: none;
+  background: #4876eb;
+  z-index: 60002;
+}

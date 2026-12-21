@@ -1,0 +1,70 @@
+name: Check
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable • ${{ matrix.os }} • Node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      # Match git init to the server before checkout fetches an exact commit.
+      - name: Detect Git object format
+        shell: bash
+        run: |
+          if [[ ${#GITHUB_SHA} == 64 ]]; then
+            echo 'GIT_DEFAULT_HASH=sha256' >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test tests/portable.mjs
+
+  editor:
+    name: Editor • ${{ matrix.browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      THINKSHAPER_CHROME: chromium
+    steps:
+      # Match git init to the server before checkout fetches an exact commit.
+      - name: Detect Git object format
+        shell: bash
+        run: |
+          if [[ ${#GITHUB_SHA} == 64 ]]; then
+            echo 'GIT_DEFAULT_HASH=sha256' >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run build
+      - name: Check the prebuilt Skill against source
+        run: |
+          git status --short -- plugins/thinkshaper/skills/thinkshaper
+          test -z "$(git status --porcelain -- plugins/thinkshaper/skills/thinkshaper)"
+      - if: matrix.browser == 'chromium'
+        run: npm run test:unit && npm run test:runtime
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - if: matrix.browser == 'chromium'
+        run: npm run test:browser
+      - if: matrix.browser == 'webkit'
+        run: npm run test:webkit

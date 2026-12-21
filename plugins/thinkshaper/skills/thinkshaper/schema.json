@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ThinkShaper project v1",
+  "type": "object",
+  "required": ["format", "version", "revision", "nodes"],
+  "properties": {
+    "format": {
+      "const": "thinkshaper"
+    },
+    "version": {
+      "const": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50000,
+      "contains": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "const": "root"
+          },
+          "kind": {
+            "const": "board"
+          },
+          "parent": {
+            "type": "null"
+          }
+        },
+        "required": ["id", "kind", "parent"]
+      },
+      "minContains": 1,
+      "maxContains": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "parent", "title", "body"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,127}$"
+          },
+          "kind": {
+            "enum": ["board", "note", "file", "link", "map", "topic"]
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 500000
+          },
+          "view": { "enum": ["map", "document", null] },
+          "collapsed": {
+            "type": ["array", "null"],
+            "maxItems": 50000,
+            "items": { "type": "string", "maxLength": 128 }
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "anchor": {
+            "type": "object",
+            "required": ["id", "quote"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "maxLength": 128 },
+              "quote": { "type": "string", "maxLength": 1800 },
+              "line": { "type": "integer", "minimum": 1 },
+              "page": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "edgeLabel": { "type": "string", "maxLength": 80 },
+          "links": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "required": ["from"],
+              "additionalProperties": false,
+              "properties": {
+                "from": { "type": "string", "maxLength": 128 },
+                "label": { "type": "string", "maxLength": 80 }
+              }
+            }
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9:_.-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "x": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": -1000000,
+            "exclusiveMaximum": 1000000
+          },
+          "y": {
+            "type": ["number", "null"],
+            "exclusiveMinimum": -1000000,
+            "exclusiveMaximum": 1000000
+          },
+          "folded": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640,
+            "pattern": "^(?![./])(?!.*\\/(?:[./]|$))[^:\\\\\u0000-\u001f]+$"
+          },
+          "area": {
+            "type": ["string", "null"],
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "z": {
+            "type": ["number", "null"]
+          }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "view": { "const": "map" } }, "required": ["view"] },
+            "then": { "properties": { "kind": { "enum": ["note", "file"] } } }
+          },
+          {
+            "if": { "properties": { "view": { "const": "document" } }, "required": ["view"] },
+            "then": { "properties": { "kind": { "const": "map" } } }
+          },
+          {
+            "if": {
+              "anyOf": [
+                { "properties": { "x": { "type": "number" } }, "required": ["x"] },
+                { "properties": { "y": { "type": "number" } }, "required": ["y"] }
+              ]
+            },
+            "then": {
+              "required": ["x", "y"],
+              "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "file"
+                }
+              }
+            },
+            "then": {
+              "required": ["path"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "link"
+                }
+              }
+            },
+            "then": {
+              "required": ["url"]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

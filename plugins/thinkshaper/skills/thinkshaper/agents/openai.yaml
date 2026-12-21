@@ -1,0 +1,4 @@
+interface:
+  display_name: "ThinkShaper"
+  short_description: "在项目画布上整理资料、展开分支，围绕选中的卡片继续讨论"
+  default_prompt: "用 $thinkshaper 打开这个项目的画布，把我们刚才的想法和项目资料整理到一起。"

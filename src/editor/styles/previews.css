@@ -1,0 +1,171 @@
+.resource {
+  margin-top: 10px;
+  border-radius: 10px;
+  background: #f8f8f9;
+  overflow: hidden;
+}
+.excerpt,
+.resource > p,
+.resource > a {
+  margin: 11px 13px;
+  font-size: 14px;
+  line-height: 1.7;
+  -webkit-line-clamp: 4;
+}
+.resource :is(img, video, iframe, audio) {
+  display: block;
+  width: 100%;
+  border: 0;
+  object-fit: contain;
+  background: #fff;
+}
+.resource :is(img, video) {
+  max-height: 224px;
+}
+.resource iframe {
+  height: 176px;
+}
+.resource iframe[inert] {
+  pointer-events: none;
+}
+.resource:has(iframe) {
+  background: white;
+}
+.resource:has(iframe) .filename {
+  display: none;
+}
+.filename {
+  border-radius: 0;
+  width: 100%;
+  color: #515d78;
+  text-align: left;
+  font-size: 13px;
+  padding: 10px 13px;
+  justify-content: flex-start;
+}
+.filename span {
+  flex: 1;
+}
+.activate {
+  width: 100%;
+  margin-top: 10px;
+  background: #f6f7fa;
+  color: var(--ink);
+  height: 164px;
+}
+.glass {
+  position: absolute;
+  bottom: 20px;
+  align-self: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 16px;
+  background: #fffffff5;
+  box-shadow:
+    0 2px 6px #121b3012,
+    0 6px 20px #121b300c;
+  border: var(--border);
+  user-select: none;
+}
+.rail {
+  right: 14px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  flex-direction: column;
+  max-height: calc(100dvh - 158px);
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 24px;
+  color: #3b3c43;
+}
+.rail button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  touch-action: none;
+}
+.rail button:not([aria-pressed]) {
+  cursor: grab;
+}
+.rail button:not([aria-pressed]):active {
+  cursor: grabbing;
+}
+.rail button:nth-child(3),
+.rail button:nth-child(7) {
+  margin-top: 6px;
+}
+.rail button[aria-pressed='true'] {
+  background: #eeedf1;
+  color: #222127;
+}
+.rail svg,
+.rail-preview svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+.rail-preview {
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: auto;
+  z-index: 120000;
+  font-size: 13px;
+}
+.rail-preview[hidden] {
+  display: none;
+}
+.scene[data-draw],
+.scene[data-draw] :is(section, .card-title, .branch-name) {
+  cursor: crosshair;
+}
+.zoom {
+  bottom: 16px;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 16px;
+  color: #484a51;
+}
+.zoom button {
+  height: 30px;
+  font-size: 12px;
+}
+.zoom svg {
+  width: 17px;
+  height: 17px;
+}
+.zoom button:nth-child(2) {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+.selection {
+  bottom: 68px;
+  gap: 2px;
+  border-radius: 12px;
+  padding: 5px 7px;
+  font-size: 13px;
+  color: #363a43;
+}
+.selection span {
+  margin: 0 6px;
+}
+.selection button svg[width='24'] {
+  width: 17px;
+  height: 17px;
+}
+.toast {
+  position: absolute;
+  top: 62px;
+  background: #252936ee;
+  color: #fff;
+  align-self: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  max-width: 90%;
+  pointer-events: none;
+}

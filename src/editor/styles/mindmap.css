@@ -1,0 +1,199 @@
+.tree {
+  pointer-events: none;
+}
+.tree .wires {
+  color: #a9afba;
+}
+.tree .wires path {
+  stroke-width: 1.65;
+}
+.tree .branch {
+  pointer-events: auto;
+}
+.tree .branch-name {
+  font: inherit;
+  cursor: pointer;
+}
+.tree .central .branch-name {
+  cursor: grab;
+}
+.hand .tree .branch-name {
+  cursor: grab;
+}
+.tree .branch input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+.stale-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 95vw;
+}
+.branch {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  --stroke: #dde2ea;
+  border-radius: 11px;
+  box-shadow: 0 1px 3px #24396908;
+  background: #fff;
+  font-size: 14px;
+}
+.branch-name {
+  display: block;
+  text-align: center;
+  width: 100%;
+  height: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+.branch.central {
+  color: #25395e;
+  background: #f1f1f4;
+  --stroke: #d6d7de;
+  font-weight: 600;
+  font-size: 16px;
+  border-radius: 13px;
+}
+.branch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--stroke);
+  pointer-events: none;
+}
+.branch .branch-name:hover:not(:disabled) {
+  background: transparent;
+}
+.branch:has(.branch-name:hover) {
+  background: #f2f5fa;
+}
+.branch.central:has(.branch-name:hover) {
+  background: #e8e8ed;
+}
+.branch.current {
+  --stroke: #656873;
+  background: #f3f3f5;
+  box-shadow: 0 2px 6px #282c3412;
+}
+.branch input,
+.branch input:focus {
+  border-radius: inherit;
+  background: white;
+  color: #161921;
+  height: 100%;
+  outline: 0;
+  border: none;
+  padding: 0 10px;
+}
+.branch .fold {
+  background: white;
+  color: #53688e;
+  border-radius: 50%;
+  border: 1px solid #dcdee4;
+  position: absolute;
+  left: calc(100% + 10px);
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  padding: 0;
+}
+.keys div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px;
+}
+.branch.drop {
+  outline: 3px solid #82a8fe;
+  background: #ebf1ff;
+}
+
+.tree .branch-name:focus-visible {
+  outline: none;
+}
+.tree .branch:has(.branch-name:focus-visible) {
+  --stroke: #61646b;
+}
+.branch .fold[aria-expanded='false']::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.75px);
+  right: calc(100% + 1px);
+  height: 1.5px;
+  width: 10px;
+  background: #93a8cf;
+  pointer-events: none;
+}
+.tree-preview {
+  position: absolute;
+  background: white;
+  border-radius: 15px;
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px var(--edge);
+  pointer-events: auto;
+}
+.tree-preview .branch {
+  box-shadow: none;
+  --stroke: transparent;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.tree-preview .branch-name {
+  text-align: left;
+  position: relative;
+  padding: 0 8px 0 35px;
+}
+.tree-preview .branch:not(.central) .branch-name::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: calc(50% - 2.5px);
+  width: 5px;
+  height: 5px;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.tree-preview .branch.central {
+  font-size: 18px;
+  color: inherit;
+}
+.tree-preview .central .branch-name {
+  padding: 0 48px 0 45px;
+}
+.tree-preview .central > svg,
+.tree-preview .more-branches {
+  position: absolute;
+  left: 10px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.tree-preview .more-branches {
+  left: auto;
+  right: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tree-preview .branch:has(.branch-name:hover) {
+  background: #f4f6fa;
+}
+.tree-preview .branch.current {
+  background: #ededf0;
+  color: #24262e;
+  --stroke: transparent;
+  box-shadow: none;
+}
+.branch > .change {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}

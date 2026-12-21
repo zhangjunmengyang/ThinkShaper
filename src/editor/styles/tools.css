@@ -1,0 +1,97 @@
+/* Canvas tools */
+.spatial:not(.hand) {
+  cursor: default;
+}
+.spatial .paper {
+  cursor: default;
+}
+.spatial .card-title {
+  cursor: grab;
+}
+.spatial.moving .card-title {
+  cursor: grabbing;
+}
+.empty-board {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.empty-board strong {
+  font-size: 19px;
+  color: #414959;
+}
+.marquee {
+  position: absolute;
+  background: #1617200a;
+  border: 1px solid #888a91;
+  pointer-events: none;
+  z-index: 80000;
+}
+.area {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px solid #c7d1e1;
+  border-radius: 20px;
+  background: #e5eaf570;
+  pointer-events: none;
+}
+.area-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #4e5d7e;
+  cursor: grab;
+  pointer-events: auto;
+  padding: 8px 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-menu {
+  position: fixed;
+  z-index: 101000;
+  min-width: 200px;
+  max-width: min(300px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  background: #fffe;
+  backdrop-filter: blur(18px);
+  padding: 5px;
+  border: 1px solid #dfe2e8;
+  border-radius: 12px;
+  box-shadow:
+    0 12px 38px #13244722,
+    0 2px 7px #14192b12;
+  outline: 0;
+  font-size: 14px;
+}
+.context-menu button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 7px 11px;
+  border-radius: 7px;
+}
+.context-menu button.danger {
+  color: #b03b34;
+}
+.context-menu hr {
+  margin: 4px 5px;
+  border: none;
+}
+kbd {
+  font: inherit;
+  font-size: 12px;
+  color: #777f90;
+}
+.context-menu button:hover,
+.context-menu button:focus-visible {
+  background: #edf2ff;
+  outline: none;
+}

@@ -1,0 +1,23 @@
+{
+  "name": "thinkshaper-canvas",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "A local file-based project canvas for browsers and coding agents.",
+  "bin": {
+    "thinkshaper": "scripts/thinkshaper.mjs"
+  },
+  "files": [
+    "scripts",
+    "web",
+    "schema.json",
+    "SKILL.md",
+    "INSTALL.md",
+    "agents",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}

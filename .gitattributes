@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.icns binary
+plugins/thinkshaper/skills/thinkshaper/web/** linguist-generated=true
+plugins/thinkshaper/skills/thinkshaper/scripts/** linguist-generated=true
+plugins/thinkshaper/skills/thinkshaper/web/*.js -diff
+plugins/thinkshaper/skills/thinkshaper/web/*.mjs -diff
+plugins/thinkshaper/skills/thinkshaper/scripts/*.cjs -diff
+plugins/thinkshaper/skills/thinkshaper/scripts/*.mjs -diff

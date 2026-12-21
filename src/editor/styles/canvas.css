@@ -1,0 +1,143 @@
+.spatial {
+  touch-action: none;
+  cursor: grab;
+}
+.world {
+  transform-origin: 0 0;
+  position: relative;
+}
+
+.wires {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  top: 0;
+  left: 0;
+  color: #a0a7b6;
+}
+.wires:not(.connections) path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+.wires circle {
+  fill: currentColor;
+}
+.hot {
+  color: var(--blue);
+}
+section {
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: default;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #101115;
+}
+.snippet,
+.excerpt,
+h1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  white-space: pre-line;
+  overflow: hidden;
+}
+.paper {
+  border: var(--border);
+  border-radius: 15px;
+  padding: 13px 15px 15px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.paper:hover {
+  border-color: #cbd0dc;
+}
+.spatial .paper {
+  cursor: move;
+}
+.hand section,
+.hand {
+  cursor: grab;
+}
+.spatial:active,
+.moving section {
+  cursor: grabbing;
+}
+.paper.chosen,
+.paper.chosen:hover,
+.drop {
+  border-color: #72757d;
+  box-shadow:
+    0 3px 10px #16171c12,
+    0 9px 24px #17181e0a;
+}
+.card-title {
+  gap: 11px;
+  margin: 0 -4px 0 2px;
+}
+.card-title > svg {
+  color: var(--ink);
+  flex: none;
+}
+strong {
+  font-weight: 600;
+}
+.card-title strong {
+  font-size: 18px;
+  flex: 1;
+  min-width: 0;
+}
+.card-title button {
+  color: #414857;
+}
+.subtle {
+  opacity: 0;
+}
+.paper:hover .subtle,
+.subtle:focus-visible {
+  opacity: 1;
+}
+.change {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4a75fc;
+}
+.snippet {
+  margin: 11px 5px 1px;
+  line-height: 1.65;
+  -webkit-line-clamp: 5;
+}
+.board .snippet,
+.source,
+.paper small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.board .snippet {
+  margin: 6px 4px 0;
+}
+.paper small,
+.source {
+  display: block;
+  margin: 6px 4px 0;
+}
+.link a {
+  margin: 8px 3px 0;
+}
+.file {
+  padding: 12px;
+}
+.file .card-title {
+  margin-left: 6px;
+  margin-right: -1px;
+}

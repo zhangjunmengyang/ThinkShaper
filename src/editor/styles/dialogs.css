@@ -1,0 +1,250 @@
+dialog {
+  border: var(--border);
+  background: white;
+  border-radius: 17px;
+  width: min(500px, 94vw);
+  max-height: 89dvh;
+  padding: 20px;
+  box-shadow: 0 16px 60px #13172227;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #191f332b;
+}
+.dialog-top {
+  gap: 16px;
+  justify-content: space-between;
+  font-size: 18px;
+  margin-bottom: 14px;
+}
+.dialog-top button {
+  color: var(--muted);
+}
+.wide {
+  width: min(890px, 95vw);
+}
+.wide[open] {
+  display: flex;
+  flex-direction: column;
+}
+.focus {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-right: 4px;
+  user-select: text;
+}
+.full {
+  margin: 0;
+}
+.full :is(img, video) {
+  max-height: 60vh;
+}
+.full iframe {
+  height: 60vh;
+}
+.prose,
+.focus pre {
+  font-size: 15px;
+  line-height: 1.7;
+  overflow: auto;
+  margin: 12px 0;
+}
+.full .prose,
+.full pre {
+  background: white;
+  padding: 12px 20px;
+  margin: 0;
+}
+.prose h1 {
+  font-size: 24px;
+  display: block;
+  letter-spacing: 0;
+}
+.prose h2 {
+  font-size: 19px;
+}
+.prose p {
+  margin: 0.6em 0;
+}
+.prose table {
+  border-collapse: collapse;
+}
+.prose td,
+.prose th {
+  padding: 9px 12px;
+  vertical-align: top;
+  text-align: left;
+  font-size: 0.92em;
+}
+.prose th {
+  background: #f3f3f5;
+  font-weight: 600;
+}
+.prose tbody tr:nth-child(even) {
+  background: #f9f9fa;
+}
+.prose .task-list-item {
+  list-style: none;
+}
+.prose input[type='checkbox'] {
+  display: inline-block;
+  width: auto;
+  margin: 0 4px 0 -1.3em;
+  vertical-align: middle;
+  accent-color: var(--ink);
+}
+.prose blockquote {
+  border-left: 3px solid #a2b1d1;
+  margin-left: 0;
+  padding-left: 12px;
+  color: #595f6e;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+form {
+  display: grid;
+  gap: 10px;
+}
+input,
+textarea {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  border: var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: #fafbfc;
+}
+input:focus,
+textarea:focus {
+  outline: none;
+  border-color: #92959c;
+}
+textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.files,
+.fault,
+.conflict {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fault {
+  color: #b1362f;
+}
+.conflict {
+  padding: 10px;
+  border-radius: 8px;
+  background: #fff4dc;
+  color: #794d18;
+}
+.conflict pre {
+  max-height: 120px;
+  overflow: auto;
+}
+.conflict button {
+  background: white;
+}
+.actions {
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.actions button {
+  font-size: 14px;
+  padding: 8px 13px;
+}
+.actions button[title='移除'] {
+  margin-right: auto;
+  color: #bb4343;
+}
+.actions .primary:not(:disabled) {
+  background: #27282e;
+  color: white;
+}
+.find {
+  gap: 6px;
+  background: #f5f5f6;
+  padding: 2px 10px;
+  border-radius: 11px;
+  margin-bottom: 9px;
+  color: var(--muted);
+}
+.find input {
+  border: none;
+  background: none;
+  color: #15181f;
+  outline: none;
+}
+.results {
+  max-height: 50dvh;
+  overflow: auto;
+}
+.results button {
+  width: 100%;
+  padding: 11px 9px;
+  text-align: left;
+  gap: 10px;
+  justify-content: start;
+}
+.results button span {
+  flex: 1;
+}
+.results button svg {
+  color: var(--ink);
+}
+.results small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.files {
+  max-height: 142px;
+}
+.files button {
+  padding: 6px;
+}
+@media (max-width: 540px) {
+  header {
+    padding: 0 8px;
+    gap: 4px;
+    height: 44px;
+  }
+  .crumb {
+    font-size: 15px;
+  }
+  .rail {
+    right: 8px;
+    padding: 4px;
+    gap: 2px;
+  }
+  .rail button {
+    width: 32px;
+    height: 32px;
+  }
+  .selection {
+    gap: 0;
+  }
+  dialog {
+    padding: 14px;
+  }
+}
+@media (max-width: 400px) {
+  .selection span {
+    margin: 0 3px;
+  }
+  .undo {
+    gap: 0;
+  }
+  .saving {
+    position: absolute;
+    right: 12px;
+    top: 45px;
+    z-index: 2;
+  }
+}

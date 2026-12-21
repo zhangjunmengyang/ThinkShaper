@@ -1,0 +1,95 @@
+{
+  "format": "thinkshaper",
+  "version": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "board",
+      "parent": null,
+      "title": "ThinkShaper",
+      "body": "和 Agent 一起思考"
+    },
+    {
+      "id": "direction",
+      "kind": "note",
+      "parent": "root",
+      "title": "项目笔记",
+      "body": "本周先试一条路径，从一份文档整理出导图，再把两条分支带回对话。"
+    },
+    {
+      "id": "core",
+      "kind": "map",
+      "parent": "root",
+      "title": "核心能力",
+      "body": ""
+    },
+    {
+      "id": "plan",
+      "kind": "board",
+      "parent": "root",
+      "title": "首版计划",
+      "body": "范围、里程碑与任务拆解"
+    },
+    {
+      "id": "proposal",
+      "kind": "file",
+      "parent": "root",
+      "title": "快速上手",
+      "body": "- 一个项目只维护一张主画布。\n- 资料留在原位，画布记录引用和关系。\n- 选中内容后，继续在对话里讨论。",
+      "from": "core",
+      "path": "docs/agent-canvas.md"
+    },
+    {
+      "id": "experiment",
+      "kind": "file",
+      "parent": "root",
+      "title": "交互实验",
+      "body": "拖动滑块，观察曲线的平滑程度。",
+      "from": "core",
+      "path": "curve.html"
+    },
+    {
+      "id": "canvas",
+      "kind": "topic",
+      "parent": "core",
+      "title": "自由画布：用卡片和连线组织思考",
+      "body": "双击空白处写 Markdown。卡片独立摆放，右键点「连接到另一张卡片」才会连线。"
+    },
+    {
+      "id": "branch",
+      "kind": "topic",
+      "parent": "core",
+      "title": "分支正文：展开看完整的想法",
+      "body": "选中一行，按 Tab 添加子分支，Enter 添加同级分支。双击推近，Esc 回到原来的位置。"
+    },
+    {
+      "id": "ref",
+      "kind": "topic",
+      "parent": "core",
+      "title": "选区引用：把想法带回对话",
+      "body": "试试选中两条分支，回到对话说「只比较这两个」。"
+    },
+    {
+      "id": "round",
+      "kind": "note",
+      "parent": "plan",
+      "title": "第二轮讨论",
+      "body": "先改一条分支，再选中两项。让 Agent 只补充选中项的证据，检查手写内容是否保留。"
+    },
+    {
+      "id": "transfer",
+      "kind": "note",
+      "parent": "plan",
+      "title": "跨会话接力",
+      "body": "让另一个会话从项目根目录打开这份文件，核对层级、位置与原件路径。"
+    },
+    {
+      "id": "bench",
+      "kind": "note",
+      "parent": "plan",
+      "title": "性能验收",
+      "body": "分别测 1,000 和 10,000 张卡片的打开、平移、缩放、选中和写入。"
+    }
+  ]
+}

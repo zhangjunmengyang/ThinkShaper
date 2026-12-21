@@ -1,0 +1,5 @@
+node_modules
+plugins/thinkshaper/skills/thinkshaper/web
+plugins/thinkshaper/skills/thinkshaper/scripts
+release
+package-lock.json

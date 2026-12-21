@@ -1,0 +1,340 @@
+.live-reader:not([popover]),
+.live-reader:not([popover]) > .reader-body {
+  display: contents;
+}
+.reader[open],
+.reader[popover] {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  background: white;
+  color: var(--ink);
+  overflow: hidden;
+  cursor: default;
+  touch-action: auto;
+  user-select: text;
+  box-shadow: none;
+}
+.reader::backdrop {
+  background: transparent;
+}
+.reader[data-phase='entering'],
+.reader[data-phase='leaving'] {
+  will-change: transform, clip-path;
+}
+.reader-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 13px;
+  font-size: 14px;
+  flex: none;
+  background: #fff;
+}
+.reader-head strong {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 40px;
+  margin-left: 3px;
+}
+.reader-head button {
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: #4f5158;
+}
+.reader[open] .reader-body,
+.live-reader[popover] .reader-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.reader[open] .reader-body {
+  padding: clamp(14px, 2.5vw, 36px) max(clamp(20px, 5vw, 48px), calc((100vw - 720px) / 2)) 90px;
+  color: #222731;
+}
+.reader-body:focus {
+  outline: none;
+}
+.reader[open] .resource {
+  border: none;
+  border-radius: 0;
+  background: #fff;
+}
+.reader[open] .resource .filename,
+.live-reader[popover] .filename {
+  display: none;
+}
+.reader[open] .prose,
+.reader[open] .full pre {
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.8;
+  margin: 0 auto;
+  overflow: visible;
+}
+.reader[open] .prose h1 {
+  display: block;
+  overflow: visible;
+  margin-bottom: 14px;
+}
+.reader[open] .prose h2 {
+  margin: 1.4em 0 0.5em;
+}
+.reader[open] .prose table,
+.reader[open] pre {
+  display: block;
+  overflow: auto;
+}
+.reader[open] .prose td,
+.reader[open] .prose th {
+  min-width: 100px;
+}
+.reader[open] .located {
+  background: #fff0b0;
+  border-radius: 4px;
+}
+.live-reader[popover] .resource {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  border: none;
+  background: #f8f9fb;
+  border-radius: 0;
+}
+.live-reader[popover] .resource :is(iframe, video) {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+}
+.live-reader[popover] audio {
+  width: min(600px, 90%);
+}
+.reader .quote-action:not([hidden]) {
+  position: absolute;
+  bottom: 25px;
+  align-self: center;
+  color: white;
+  background: #234cbb;
+  padding: 9px 16px;
+  box-shadow: 0 3px 14px #34457326;
+}
+.reader [hidden] {
+  display: none;
+}
+.open-url {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reader[open] .resource:has(.pdf) {
+  overflow: visible;
+}
+.picture {
+  overflow: auto;
+}
+.picture img {
+  cursor: zoom-in;
+  max-height: calc(100dvh - 160px) !important;
+}
+.picture.original img {
+  cursor: zoom-out;
+  max-height: none !important;
+  max-width: none;
+  width: auto;
+  min-width: 100%;
+}
+.pdf-cover,
+.pdf-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.pdf-cover {
+  height: 82px;
+}
+.pdf-tools {
+  position: sticky;
+  top: -1px;
+  z-index: 1;
+  background: #fff;
+
+  font-size: 13px;
+}
+.pdf-page {
+  position: relative;
+  margin: auto;
+}
+.pdf-page canvas {
+  width: 100%;
+  display: block;
+}
+.pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  --min-font-size: 1;
+}
+.pdf-text :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text ::selection {
+  background: #7397ff66;
+}
+
+.wires text {
+  font-size: 12px;
+  fill: #465577;
+  stroke: #fff;
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+.results .relation {
+  display: grid;
+  grid-template-columns: minmax(68px, 1.2fr) minmax(80px, 1fr) auto auto;
+  gap: 4px;
+  align-items: center;
+}
+.results .relation button {
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 6px;
+}
+.results .relation input {
+  padding: 6px;
+  min-width: 0;
+}
+.results :is(del, ins) {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  padding: 2px 6px;
+}
+.results del {
+  background: #fff1ee;
+  color: #934a3e;
+}
+.results ins {
+  background: #ecf7ef;
+  color: #2b7142;
+  text-decoration: none;
+}
+.selection-item {
+  padding: 12px 4px;
+  overflow-wrap: anywhere;
+}
+.selection-item p {
+  white-space: pre-wrap;
+  margin: 0.4em 0;
+}
+.selection .selection-text {
+  font-size: 13px;
+  width: auto;
+}
+.paper .backlink {
+  font-size: 13px;
+  color: var(--blue);
+  gap: 5px;
+}
+.annotation {
+  margin-top: 28px;
+
+  padding-top: 20px;
+}
+.annotation small {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.manifest small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.manifest label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.manifest input {
+  width: 16px;
+  height: 16px;
+}
+.manifest svg {
+  flex: none;
+}
+
+.selection .selection-text span {
+  display: block;
+  white-space: nowrap;
+}
+.reader .actions {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: white;
+}
+.reader .import-info {
+  overflow-wrap: anywhere;
+}
+.reader .reader-head strong {
+  font-size: 14px;
+  color: #34363d;
+}
+.reader[open] .reader-body:has(.pdf) {
+  padding-top: 0;
+}
+
+.results.keys div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 10px 0;
+  font-size: 14px;
+}
+.keys kbd {
+  background: #f5f5f6;
+  border-radius: 5px;
+  padding: 3px 7px;
+  color: #4b5464;
+  font:
+    13px -apple-system,
+    system-ui,
+    sans-serif;
+}

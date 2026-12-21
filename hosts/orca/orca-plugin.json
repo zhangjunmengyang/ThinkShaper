@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 2,
+  "id": "thinkshaper",
+  "name": "ThinkShaper",
+  "version": "0.2.0",
+  "execution": "sandboxed-ui",
+  "description": "A local project canvas for files, ideas and selected branches.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "canvas",
+        "title": "ThinkShaper",
+        "extensions": [
+          ".thinkshaper"
+        ],
+        "entry": "editor/index.html",
+        "priority": "default",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "canvas",
+        "title": "New ThinkShaper canvas",
+        "extension": ".thinkshaper",
+        "template": "empty.thinkshaper"
+      }
+    ]
+  },
+  "capabilities": []
+}

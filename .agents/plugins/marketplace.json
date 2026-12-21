@@ -1,0 +1,17 @@
+{
+  "name": "thinkshaper-local",
+  "plugins": [
+    {
+      "name": "thinkshaper",
+      "source": {
+        "source": "local",
+        "path": "./plugins/thinkshaper"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
