@@ -1,8 +1,4 @@
 <p align="center">
-  <b>English</b> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.svg">
     <img width="100%" src="docs/images/cover-light.svg" alt="ThinkShaper">
@@ -25,7 +21,8 @@
 <p align="center">
   <a href="#install-with-codex"><img height="38" alt="Install with Codex" src="docs/images/install.svg"></a>&nbsp;
   <a href="#try-the-demo"><img height="38" alt="Try the demo" src="docs/images/demo.svg"></a>&nbsp;
-  <a href="#cli-guide"><img height="38" alt="CLI guide" src="docs/images/guide.svg"></a>
+  <a href="#cli-guide"><img height="38" alt="CLI guide" src="docs/images/guide.svg"></a><br>
+  <sub>English &nbsp;·&nbsp; <a href="README.zh-CN.md" lang="zh-CN">简体中文</a></sub>
 </p>
 
 <p align="center">

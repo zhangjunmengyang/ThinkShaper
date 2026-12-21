@@ -1,8 +1,4 @@
 <p align="center">
-  <a href="README.md">English</a> &nbsp;·&nbsp; <b>简体中文</b>
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.svg">
     <img width="100%" src="docs/images/cover-light.svg" alt="ThinkShaper">
@@ -25,7 +21,8 @@
 <p align="center">
   <a href="#用-codex-安装"><img height="38" alt="用 Codex 安装" src="docs/images/install-zh.svg"></a>&nbsp;
   <a href="#试用示例"><img height="38" alt="试用示例" src="docs/images/demo-zh.svg"></a>&nbsp;
-  <a href="#命令行指南"><img height="38" alt="命令行指南" src="docs/images/guide-zh.svg"></a>
+  <a href="#命令行指南"><img height="38" alt="命令行指南" src="docs/images/guide-zh.svg"></a><br>
+  <sub><a href="README.md" lang="en">English</a> &nbsp;·&nbsp; 简体中文</sub>
 </p>
 
 <p align="center">
