@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Alpine · Day and night</title>
+  <style>
+    body {
+      margin: 0;
+      background: #17224c;
+      overflow: hidden;
+      color: white;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #night {
+      clip-path: circle(0% at 50% 95%);
+      transition: clip-path 0.85s cubic-bezier(0.65, 0, 0.15, 1);
+    }
+    .night #night {
+      clip-path: circle(150% at 50% 95%);
+    }
+    nav {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 6%;
+      display: flex;
+      gap: 2px;
+      padding: 5px;
+      background: #10182b8c;
+      border: 1px solid #ffffff40;
+      border-radius: 40px;
+      backdrop-filter: blur(12px);
+    }
+    button {
+      display: grid;
+      place-items: center;
+      width: 58px;
+      height: 40px;
+      color: inherit;
+      background: none;
+      border: none;
+      border-radius: 32px;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #fff;
+      color: #202643;
+    }
+    button:focus-visible {
+      outline: 3px solid #faa953;
+    }
+    :root[data-thinkshaper-preview] nav {
+      display: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #night {
+        transition: none;
+      }
+    }
+  </style>
+  <canvas id="day" aria-hidden="true"></canvas>
+  <canvas id="night" aria-hidden="true"></canvas>
+  <nav aria-label="Lighting">
+    <button aria-label="Day" aria-pressed="true">
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+      >
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+        />
+      </svg>
+    </button>
+    <button aria-label="Night" aria-pressed="false">
+      <svg
+        width="21"
+        height="21"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.9"
+        stroke-linejoin="round"
+      >
+        <path d="M20.7 14.6A9 9 0 0 1 9.4 3.3a9 9 0 1 0 11.3 11.3Z" />
+      </svg>
+    </button>
+  </nav>
+  <script>
+    // A seeded landscape keeps the ridgelines identical across lighting changes.
+    function paint(canvas, dark) {
+      if (!innerWidth || !innerHeight) return
+      const scale = Math.min(devicePixelRatio, 2, 2200 / innerWidth, 1500 / innerHeight)
+      canvas.width = Math.round(innerWidth * scale)
+      canvas.height = Math.round(innerHeight * scale)
+      const g = canvas.getContext('2d')
+      if (!canvas.width || !canvas.height) return
+      const h = 540
+      const w = (h * canvas.width) / canvas.height
+      g.scale(canvas.height / h, canvas.height / h)
+      g.translate((w - 1000) / 2, 0)
+      let seed = 234
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+      const color = (a, b) => (dark ? b : a)
+      const gradient = (y, y2, colors) => {
+        const fill = g.createLinearGradient(0, y, 0, y2)
+        colors.forEach((c, i) => fill.addColorStop(i / (colors.length - 1), c))
+        return fill
+      }
+      const disk = (x, y, r, fill) => {
+        g.fillStyle = fill
+        g.beginPath()
+        g.arc(x, y, r, 0, 2 * Math.PI)
+        g.fill()
+      }
+      const poly = (points, fill) => {
+        g.fillStyle = fill
+        g.beginPath()
+        for (const [x, y] of points) g.lineTo(x, y)
+        g.closePath()
+        g.fill()
+      }
+      const ridge = (a, b, amount) => {
+        if (b[0] - a[0] < 2) return [a]
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + amount * (random() - 0.5)]
+        return [...ridge(a, m, amount * 0.61), ...ridge(m, b, amount * 0.61)]
+      }
+      const rough = (points, noise) =>
+        points.flatMap((point, i) =>
+          i
+            ? ridge(points[i - 1], point, noise * Math.sqrt((point[0] - points[i - 1][0]) / 80))
+            : [],
+        )
+      const left = Math.min(0, 500 - w / 2) - 15,
+        right = 1000 - left
+      const sky = gradient(
+        0,
+        320,
+        dark
+          ? ['#080e31', '#24296b', '#416fc4', '#65dcdc']
+          : ['#bb81a2', '#ff9c76', '#ffd48c', '#ffefbc'],
+      )
+      g.fillStyle = sky
+      g.fillRect(left, 0, right - left, 540)
+      const sx = 560,
+        sy = 155
+      const glow = g.createRadialGradient(sx, sy, 30, sx, sy, 380)
+      glow.addColorStop(0, color('#ffeb8eda', '#8abaff75'))
+      glow.addColorStop(1, '#ffeea000')
+      disk(sx, sy, 380, glow)
+      if (dark) {
+        for (let i = 0; i < 610; i++)
+          disk(
+            left + random() * (right - left),
+            random() * 275,
+            0.2 + random() ** 4 * 1.35,
+            '#e4fbffb3',
+          )
+        for (const [x, y] of [
+          [320, 141],
+          [676, 52],
+          [750, 122],
+          [396, 38],
+        ]) {
+          poly(
+            [
+              [x - 5, y],
+              [x - 1, y - 1],
+              [x, y - 7],
+              [x + 1, y - 1],
+              [x + 5, y],
+              [x + 1, y + 1],
+              [x, y + 7],
+              [x - 1, y + 1],
+            ],
+            '#fff',
+          )
+        }
+      } else {
+        for (let i = 0; i < 30; i++) {
+          const x = left + random() * (right - left),
+            y = 18 + random() * 177
+          g.fillStyle = '#fff0c726'
+          g.beginPath()
+          g.ellipse(x, y, 14 + random() * 125, random() * 3, -0.055, 0, Math.PI * 2)
+          g.fill()
+        }
+      }
+      disk(sx, sy, 66, color('#fffbd3', '#e7f9ff'))
+      if (dark)
+        for (let i = 0; i < 25; i++)
+          disk(
+            sx + (random() - 0.5) * 72,
+            sy + (random() - 0.5) * 84,
+            1 + random() * 8,
+            '#a2c8ea39',
+          )
+      if (!dark)
+        for (const [x, y, r] of [
+          [390, 128, 10],
+          [415, 140, 6],
+          [441, 112, 8],
+          [425, 98, 4],
+        ]) {
+          g.strokeStyle = '#834b55'
+          g.lineWidth = 1.8
+          g.beginPath()
+          g.moveTo(x - r, y - 6)
+          g.quadraticCurveTo(x - 1, y - 4, x, y)
+          g.quadraticCurveTo(x + 4, y - 5, x + r, y - 4)
+          g.stroke()
+        }
+      seed = 93
+      function range(pts, colors, detail) {
+        const line = rough(pts, detail)
+        poly([...line, [right, 395], [left, 395]], gradient(125, 386, colors))
+      }
+      range(
+        [
+          [left, 143],
+          [196, 214],
+          [358, 172],
+          [483, 245],
+          [597, 206],
+          [635, 220],
+          [804, 110],
+          [right, 234],
+        ],
+        dark ? ['#325fb0', '#86ccd3'] : ['#d77d6a', '#ffcc8e'],
+        28,
+      )
+      range(
+        [
+          [left, 130],
+          [109, 180],
+          [245, 93],
+          [277, 126],
+          [290, 122],
+          [404, 237],
+          [480, 270],
+          [656, 192],
+          [720, 137],
+          [763, 177],
+          [867, 106],
+          [right, 214],
+        ],
+        dark ? ['#152e79', '#5b9fd2'] : ['#a25069', '#fcab75'],
+        20,
+      )
+      const snow = color('#ffe4bb', '#87beed')
+      for (const [x, y, z] of [
+        [245, 93, 1],
+        [720, 137, 0.72],
+        [867, 106, 0.92],
+      ]) {
+        g.save()
+        g.translate(x, y)
+        g.scale(z, z)
+        poly(
+          [
+            [0, 0],
+            [33, 33],
+            [45, 29],
+            [87, 74],
+            [56, 56],
+            [48, 60],
+            [21, 36],
+            [31, 64],
+            [-4, 15],
+            [-18, 25],
+          ],
+          snow,
+        )
+        poly(
+          [
+            [9, 53],
+            [48, 94],
+            [20, 75],
+          ],
+          snow,
+        )
+        g.restore()
+      }
+      range(
+        [
+          [left, 151],
+          [139, 172],
+          [247, 268],
+          [340, 242],
+          [510, 317],
+          [625, 248],
+          [674, 268],
+          [805, 180],
+          [890, 205],
+          [right, 140],
+        ],
+        dark ? ['#12204f', '#3c72ae'] : ['#58355e', '#db7573'],
+        14,
+      )
+      range(
+        [
+          [left, 182],
+          [152, 259],
+          [309, 304],
+          [411, 285],
+          [490, 329],
+          [627, 310],
+          [830, 238],
+          [right, 168],
+        ],
+        dark ? ['#101636', '#27477d'] : ['#392a52', '#864465'],
+        12,
+      )
+      const lake = gradient(
+        338,
+        540,
+        dark ? ['#7cbfda', '#3963a0', '#1b2360'] : ['#ffce89', '#ef8780', '#744369'],
+      )
+      g.fillStyle = lake
+      g.fillRect(left, 338, right - left, 210)
+      for (let i = 0; i < 1300; i++) {
+        const y = random() * 200
+        const x = random() * (right - left) + left
+        g.fillStyle = '#ffffff23'
+        g.fillRect(x, y + 338, 1 + random() * 32, 0.4 + random())
+        if (i % 3) continue
+        g.fillStyle = color('#fffbc49f', '#d6f7ffaa')
+        g.fillRect(
+          sx + (random() - 0.5) * (32 + y * 0.95),
+          338 + y,
+          2 + random() * 18,
+          0.65 + random(),
+        )
+      }
+      function pine(x, y, size, fill) {
+        const side = []
+        const count = size > 55 ? 50 : 14
+        for (let i = 1; i <= count; i++)
+          side.push([
+            0.19 * (i / count) ** 0.79 * (i % 2 ? 0.4 : 1) * (0.42 + random() * 0.78),
+            (i / count) * 0.91,
+          ])
+        const shape = [
+          [0, 0],
+          ...side,
+          [0.013, 0.84],
+          [0.011, 1],
+          [-0.011, 1],
+          [-0.013, 0.84],
+          ...side.reverse().map(([a, b]) => [-a, b]),
+        ]
+        poly(
+          shape.map(([a, b]) => [x + a * size, y + size * (b - 1)]),
+          fill,
+        )
+      }
+      function shore(points, size, fill) {
+        const line = rough(points, 6)
+        const bottom = Math.max(points[0][1], points.at(-1)[1])
+        poly([...line, points.at(-1), [points.at(-1)[0], bottom], [points[0][0], bottom]], fill)
+        for (const [x, y] of line) pine(x, y + 2, 3 + size * random() ** 2, fill)
+      }
+      shore(
+        [
+          [left, 170],
+          [92, 249],
+          [237, 292],
+          [335, 348],
+          [465, 358],
+        ],
+        20,
+        color('#58345b', '#172b58'),
+      )
+      shore(
+        [
+          [578, 380],
+          [814, 322],
+          [905, 255],
+          [right, 218],
+        ],
+        34,
+        color('#38294c', '#111d43'),
+      )
+      shore(
+        [
+          [left, 245],
+          [182, 335],
+          [309, 419],
+          [427, 439],
+        ],
+        54,
+        color('#322347', '#0a1232'),
+      )
+      shore(
+        [
+          [518, 540],
+          [679, 460],
+          [830, 414],
+          [right, 325],
+        ],
+        85,
+        color('#191834', '#060d22'),
+      )
+      shore(
+        [
+          [left, 389],
+          [273, 501],
+          [502, 540],
+        ],
+        105,
+        color('#191834', '#060d22'),
+      )
+      for (const [x, y, r] of [
+        [90, 441, 239],
+        [175, 481, 148],
+        [853, 464, 231],
+        [776, 477, 114],
+        [910, 456, 159],
+        [307, 532, 86],
+      ])
+        pine(x, y, r, color('#191834', '#060d22'))
+      // A restrained paper texture, computed once on resize.
+      const pixels = g.getImageData(0, 0, canvas.width, canvas.height)
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const tint = (random() - 0.5) * 11
+        for (let c = i; c < i + 3; c++) pixels.data[c] += tint
+      }
+      g.putImageData(pixels, 0, 0)
+    }
+    const buttons = document.querySelectorAll('button')
+    const night = document.querySelector('#night')
+    let nightReady = false
+    function draw() {
+      paint(document.querySelector('#day'), false)
+      if (nightReady) paint(night, true)
+    }
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          if (i && !nightReady) {
+            paint(night, true)
+            nightReady = true
+          }
+          document.body.classList.toggle('night', Boolean(i))
+          buttons.forEach((btn) => btn.setAttribute('aria-pressed', String(btn === b)))
+        }),
+    )
+    // An offscreen card can start with a zero-sized iframe.
+    new ResizeObserver(draw).observe(document.querySelector('#day'))
+  </script>
+</html>

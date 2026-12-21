@@ -1,8 +1,14 @@
-# 让 Codex 安装 ThinkShaper
+# Install ThinkShaper with Codex
 
-把仓库链接或 `thinkshaper-skill.zip` 交给 Codex，在要整理的项目里说下面这句话。
+Open the project you want to work on in Codex. With Node.js 22+ available, send this prompt.
 
-> 请按 ThinkShaper 的 INSTALL.md 安装并打开当前项目的画布。在 Codex 右侧显示，检查能否读取选区，告诉我画布和生成文件放在哪里。已有资料留在原处。
+> Install ThinkShaper from https://github.com/zhangjunmengyang/ThinkShaper using INSTALL.md. Open this project's canvas on the right. Verify that you can read my selection and show me the canvas and asset paths. Leave existing files in place.
+
+## 让 Codex 安装 ThinkShaper
+
+准备好 Node.js 22 或更高版本，在要整理的项目里对 Codex 说下面这句话。
+
+> 请按 https://github.com/zhangjunmengyang/ThinkShaper 的 INSTALL.md 安装 ThinkShaper，在右侧打开当前项目的画布。检查能否读取选区，告诉我画布和生成文件放在哪里。已有资料留在原处。
 
 ## For Codex and other coding agents
 

@@ -1,0 +1,91 @@
+{
+  "format": "thinkshaper",
+  "version": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "board",
+      "title": "Alpine  /  山间壁纸",
+      "body": "",
+      "parent": null
+    },
+    {
+      "id": "brief",
+      "kind": "file",
+      "title": "设计说明",
+      "body": "同一片山谷，画出白天和夜晚。切换光线时，保持山脊轮廓不动。",
+      "parent": "root",
+      "path": "brief.zh-CN.md",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "themes",
+      "kind": "map",
+      "title": "光线",
+      "body": "",
+      "parent": "root",
+      "x": 0,
+      "y": 212
+    },
+    {
+      "id": "day",
+      "kind": "topic",
+      "title": "白天",
+      "body": "",
+      "parent": "themes"
+    },
+    {
+      "id": "apricot",
+      "kind": "topic",
+      "title": "暖杏色天空",
+      "body": "",
+      "parent": "day"
+    },
+    {
+      "id": "sun",
+      "kind": "topic",
+      "title": "湖面余晖",
+      "body": "",
+      "parent": "day"
+    },
+    {
+      "id": "night",
+      "kind": "topic",
+      "title": "夜晚",
+      "body": "",
+      "parent": "themes"
+    },
+    {
+      "id": "indigo",
+      "kind": "topic",
+      "title": "靛蓝色天空",
+      "body": "",
+      "parent": "night"
+    },
+    {
+      "id": "moon",
+      "kind": "topic",
+      "title": "月光倒影",
+      "body": "",
+      "parent": "night"
+    },
+    {
+      "id": "preview",
+      "kind": "file",
+      "title": "山间壁纸",
+      "body": "",
+      "parent": "root",
+      "path": "thinkshaper/assets/alpine.html",
+      "x": 492,
+      "y": 86,
+      "from": "brief",
+      "links": [
+        {
+          "from": "themes"
+        }
+      ]
+    }
+  ]
+}

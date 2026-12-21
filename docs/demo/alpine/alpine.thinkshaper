@@ -1,0 +1,91 @@
+{
+  "format": "thinkshaper",
+  "version": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "board",
+      "title": "Alpine  /  Wallpaper",
+      "body": "",
+      "parent": null
+    },
+    {
+      "id": "brief",
+      "kind": "file",
+      "title": "Design brief",
+      "body": "Same valley, different light. Keep the ridgeline still as the sky changes.",
+      "parent": "root",
+      "path": "brief.md",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "themes",
+      "kind": "map",
+      "title": "Light",
+      "body": "",
+      "parent": "root",
+      "x": 0,
+      "y": 212
+    },
+    {
+      "id": "day",
+      "kind": "topic",
+      "title": "Day",
+      "body": "",
+      "parent": "themes"
+    },
+    {
+      "id": "apricot",
+      "kind": "topic",
+      "title": "Apricot sky",
+      "body": "",
+      "parent": "day"
+    },
+    {
+      "id": "sun",
+      "kind": "topic",
+      "title": "Sunlight",
+      "body": "",
+      "parent": "day"
+    },
+    {
+      "id": "night",
+      "kind": "topic",
+      "title": "Night",
+      "body": "",
+      "parent": "themes"
+    },
+    {
+      "id": "indigo",
+      "kind": "topic",
+      "title": "Indigo sky",
+      "body": "",
+      "parent": "night"
+    },
+    {
+      "id": "moon",
+      "kind": "topic",
+      "title": "Moonlight",
+      "body": "",
+      "parent": "night"
+    },
+    {
+      "id": "preview",
+      "kind": "file",
+      "title": "Alpine",
+      "body": "",
+      "parent": "root",
+      "path": "thinkshaper/assets/alpine.html",
+      "x": 492,
+      "y": 86,
+      "from": "brief",
+      "links": [
+        {
+          "from": "themes"
+        }
+      ]
+    }
+  ]
+}
