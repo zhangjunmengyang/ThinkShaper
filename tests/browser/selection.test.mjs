@@ -157,17 +157,19 @@ test('snap guides, temporary bypass and independent opposite connections', async
   await drag(true)
   await expect.poll(() => store.read().index.get('b').y).toBeGreaterThan(0)
   assert(store.read().index.get('b').y < 5)
-  const state = store.display()
-  store.panel({
+  // The live page can still report its selection after the drag is saved.
+  // Keep synthetic panel messages on a separate session for the same file.
+  const probe = project(opts.file, 'edge-probe')
+  probe.panel({
     page: 'root',
     selected: [],
     edge: { from: 'a', id: 'b', label: '伪造' },
-    etag: state.etag,
+    etag: probe.display().etag,
   })
-  assert.equal(store.context().edge.label, '验证方式')
-  assert.equal(store.context({ page: 'other' }).edge, undefined)
-  store.panel({ page: 'root', selected: [], edge: { from: 'a', id: 'b' }, etag: 'stale' })
-  assert.equal(store.context().edge, undefined)
+  assert.equal(probe.context().edge.label, '验证方式')
+  assert.equal(probe.context({ page: 'other' }).edge, undefined)
+  probe.panel({ page: 'root', selected: [], edge: { from: 'a', id: 'b' }, etag: 'stale' })
+  assert.equal(probe.context().edge, undefined)
 })
 
 test('multi-card align, distribute mixed widths, focus and arrow-key transaction', async (t) => {
