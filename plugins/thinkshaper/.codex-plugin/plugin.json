@@ -3,5 +3,12 @@
   "version": "0.2.0",
   "description": "A local project canvas for files, ideas and selected branches.",
   "skills": "./skills/",
-  "license": "MIT"
+  "license": "MIT",
+  "interface": {
+    "displayName": "ThinkShaper",
+    "shortDescription": "The AI-native canvas for local projects.",
+    "composerIcon": "./skills/thinkshaper/web/icon.svg",
+    "logo": "./skills/thinkshaper/agents/icon.png",
+    "brandColor": "#6440CF"
+  }
 }

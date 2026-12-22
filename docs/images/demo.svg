@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="126" height="40" viewBox="0 0 126 40">
-  <title>Try locally</title>
-  <rect x=".5" y=".5" width="125" height="39" rx="10" fill="#f5f3f8" stroke="#d8d3e0"/>
-  <g transform="translate(15 11) scale(.75)" fill="none" stroke="#40364c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M5 4h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM8 21h8M12 18v3"/>
-  </g>
-  <text x="75" y="25.1" text-anchor="middle" font-family="Helvetica Neue,Arial,PingFang SC,Microsoft YaHei,sans-serif" font-size="15" font-weight="600" fill="#40364c">Try locally</text>
-</svg>

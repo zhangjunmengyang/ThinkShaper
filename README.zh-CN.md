@@ -1,43 +1,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.svg">
-    <img width="100%" src="docs/images/cover-light.svg" alt="ThinkShaper">
+    <img width="408" src="docs/images/cover-light.svg" alt="ThinkShaper">
   </picture>
 </p>
 
-<h3 align="center">一张你和 Codex 都能编辑的本地画布。</h3>
-
 <p align="center">
-  <a href="https://github.com/zhangjunmengyang/ThinkShaper/actions/workflows/check.yml"><img alt="构建与测试" src="https://github.com/zhangjunmengyang/ThinkShaper/actions/workflows/check.yml/badge.svg?branch=main"></a>
-  <a href="INSTALL.md"><img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-38755B?logo=nodedotjs&amp;logoColor=white"></a>
-  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-72599b.svg"></a>
+  <strong>Shape your thinking.</strong><br>
+  一张保存在项目里的 AI 原生画布。
 </p>
 
 <p align="center">
-  <a href="#用-codex-安装"><img height="36" alt="用 Codex 安装" src="docs/images/install-zh.svg"></a>&nbsp;
-  <a href="#本地试用"><img height="36" alt="本地试用" src="docs/images/demo-zh.svg"></a>
+  <a href="README.md">English</a> &nbsp;·&nbsp;
+  <a href="#用-codex-安装">用 Codex 安装</a> &nbsp;·&nbsp;
+  <a href="#本地试用">本地试用</a> &nbsp;·&nbsp;
+  <a href="#orca-和命令行">Orca 和命令行</a> &nbsp;·&nbsp;
+  <a href="docs/architecture.md">项目架构</a> &nbsp;·&nbsp;
+  <a href="LICENSE">MIT</a>
 </p>
 
-<p align="center">
-  <sub><a href="README.md" lang="en">English</a> &nbsp; · &nbsp; <a href="#orca-和命令行">Orca 和命令行</a> &nbsp; · &nbsp; <a href="docs/architecture.md">项目架构</a></sub>
-</p>
+https://github.com/user-attachments/assets/038ad075-a294-4956-8248-10347e67c0c0
 
-<p align="center">
-  <a href="https://github.com/zhangjunmengyang/ThinkShaper/raw/refs/heads/main/docs/media/alpine.mp4">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/alpine-still.webp">
-      <img width="100%" src="docs/media/alpine.webp" alt="在导图上选中白天和夜晚，生成一张山间壁纸。双击画布里的 HTML，在日照和月光之间切换。">
-    </picture>
-  </a>
-</p>
+把订单、客户邮件、排产表和现金流预测放在同一张画布上。选中邮件里的「四月只有 40 家店开业」，问 Codex **「如果分两批交货，现金还够吗？」** Codex 可以在原文旁边生成一张交互表，让你切换交货方案，对比现金余额。
 
-<p align="center">
-  <sub><a href="https://github.com/zhangjunmengyang/ThinkShaper/raw/refs/heads/main/docs/media/alpine.mp4">下载英文短片（14 秒，MP4）</a> · <a href="docs/demo/alpine">示例文件</a></sub>
-</p>
-
-点击「白天」，按住 <kbd>Shift</kbd> 再点「夜晚」，对 Codex 说「把这两个做成能切换昼夜的壁纸」。它能读到你选了哪两条分支，把做好的 HTML 放回设计稿旁边。双击就能试。
-
-画布保存在项目里的 `project.thinkshaper` 文件中。下次换个对话打开它，笔记、连线和你排好的位置都还在。
+ThinkShaper 把笔记、连线和布局保存在项目里的 `project.thinkshaper` 文件中。引用的资料留在原处。换个对话，打开同一张画布就能接着做。
 
 ## 用 Codex 安装
 
@@ -55,7 +41,7 @@
 
 ## 本地试用
 
-用 Git 和 Node.js 22 或更高版本就能在浏览器中打开短片的中文版示例。无需账号、模型密钥或安装项目依赖。
+用 Git 和 Node.js 22 或更高版本就能在浏览器中打开中文版的[山间壁纸示例](docs/demo/alpine)。无需账号、模型密钥或安装项目依赖。
 
 ```sh
 git clone --depth 1 https://github.com/zhangjunmengyang/ThinkShaper.git

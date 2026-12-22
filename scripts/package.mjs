@@ -59,17 +59,10 @@ try {
     ])
       copy(path.join(source, f), path.join(contents, 'Resources', f))
     copy(path.join(root, 'hosts/mac/Info.plist'), path.join(contents, 'Info.plist'))
-    const icon = path.join(root, 'hosts/mac/ThinkShaper.icns')
-    if (fs.existsSync(icon)) {
-      copy(icon, path.join(contents, 'Resources/ThinkShaper.icns'))
-      execFileSync('plutil', [
-        '-insert',
-        'CFBundleIconFile',
-        '-string',
-        'ThinkShaper.icns',
-        path.join(contents, 'Info.plist'),
-      ])
-    }
+    copy(
+      path.join(root, 'hosts/mac/ThinkShaper.icns'),
+      path.join(contents, 'Resources/ThinkShaper.icns'),
+    )
     execFileSync(
       'xcrun',
       [

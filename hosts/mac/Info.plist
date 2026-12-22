@@ -3,6 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>ThinkShaper File</string>
   <key>CFBundleExecutable</key><string>ThinkShaperFile</string>
+  <key>CFBundleIconFile</key><string>ThinkShaper.icns</string>
   <key>CFBundleIdentifier</key><string>com.thinkshaper.projectfile</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>20</string>
@@ -11,6 +12,7 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>ThinkShaper Project</string>
+    <key>CFBundleTypeIconFile</key><string>ThinkShaper.icns</string>
     <key>CFBundleTypeRole</key><string>Editor</string>
     <key>LSHandlerRank</key><string>Default</string>
     <key>LSItemContentTypes</key><array><string>com.thinkshaper.project</string></array>
@@ -18,6 +20,7 @@
   <key>UTExportedTypeDeclarations</key><array><dict>
     <key>UTTypeIdentifier</key><string>com.thinkshaper.project</string>
     <key>UTTypeDescription</key><string>ThinkShaper Project</string>
+    <key>UTTypeIconFile</key><string>ThinkShaper.icns</string>
     <key>UTTypeConformsTo</key><array><string>public.json</string></array>
     <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>thinkshaper</string></array></dict>
   </dict></array>

@@ -169,6 +169,11 @@ test('install in a clean Codex home, open a different workspace and locate artif
   const result = install('--open')
   try {
     assert.equal(result.status, 'reused')
+    const metadata = readFileSync(path.join(result.installed, 'agents/openai.yaml'), 'utf8')
+    for (const size of ['small', 'large']) {
+      const icon = metadata.match(new RegExp(`icon_${size}: "([^"]+)"`))?.[1]
+      assert.ok(icon && existsSync(path.join(result.installed, icon)), `Missing ${size} skill icon`)
+    }
     const { locations } = result
     assert.equal(locations.file, path.join(realpathSync(workspace), 'project.thinkshaper'))
     assert.equal(locations.exports, path.join(realpathSync(workspace), 'thinkshaper', 'exports'))

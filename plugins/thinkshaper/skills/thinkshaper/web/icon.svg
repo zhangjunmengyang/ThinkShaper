@@ -1,56 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 256 256">
-  <title>ThinkShaper · 聚合</title>
-  <defs>
-    <path id="tile" d="M74 24H182C214 24 232 42 232 74V182C232 214 214 232 182 232H74C42 232 24 214 24 182V74C24 42 42 24 74 24Z"/>
-    <path id="body" d="M61 97C61 76 72 65 93 65H117C124 65 128 69 128 76V105C128 121 136 129 152 129H180C188 129 192 133 192 141V158C192 181 180 193 157 193H98C74 193 61 180 61 156Z"/>
-    <rect id="chip" x="146" y="60" width="49" height="49" rx="15"/>
-    <clipPath id="tileClip"><use xlink:href="#tile"/></clipPath>
-    <clipPath id="bodyClip"><use xlink:href="#body"/></clipPath>
-    <clipPath id="chipClip"><use xlink:href="#chip"/></clipPath>
-
-    <linearGradient id="porcelain" x2=".72" y2="1"><stop stop-color="#FCFBF9"/><stop offset=".42" stop-color="#F5F3F5"/><stop offset=".79" stop-color="#ECE9F0"/><stop offset="1" stop-color="#E2DEE8"/></linearGradient>
-    <linearGradient id="rim" x2=".35" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".43" stop-color="#D8D4DE"/><stop offset="1" stop-color="#C4BDCE"/></linearGradient>
-    <radialGradient id="graphite" gradientUnits="userSpaceOnUse" cx="84" cy="68" r="161" fx="80" fy="64">
-      <stop stop-color="#62576F"/><stop offset=".37" stop-color="#50455E"/><stop offset=".74" stop-color="#41394E"/><stop offset="1" stop-color="#383041"/>
-    </radialGradient>
-    <linearGradient id="graphiteEdge" x1=".25" y1="0" x2=".72" y2="1"><stop stop-color="#D9D2E1" stop-opacity=".72"/><stop offset=".28" stop-color="#A093AD" stop-opacity=".32"/><stop offset=".55" stop-color="#675A73" stop-opacity=".1"/><stop offset="1" stop-color="#241E2C" stop-opacity=".65"/></linearGradient>
-    <radialGradient id="iris" gradientUnits="userSpaceOnUse" cx="156" cy="61" r="65">
-      <stop stop-color="#D3C5E7"/><stop offset=".28" stop-color="#C3B0D9"/><stop offset=".66" stop-color="#AC95C5"/><stop offset="1" stop-color="#9179AB"/>
-    </radialGradient>
-    <linearGradient id="irisEdge" x2=".58" y2="1"><stop stop-color="#F9F3FF" stop-opacity=".96"/><stop offset=".42" stop-color="#D4C2E9" stop-opacity=".62"/><stop offset=".85" stop-color="#856B9B" stop-opacity=".5"/><stop offset="1" stop-color="#725B89" stop-opacity=".8"/></linearGradient>
-    <filter id="ambient" x="-.3" y="-.3" width="1.6" height="1.8"><feGaussianBlur stdDeviation="3.2"/></filter>
-    <filter id="contact" x="-.3" y="-.3" width="1.6" height="1.8"><feGaussianBlur stdDeviation=".95"/></filter>
-    <filter id="grain" x="0" y="0" width="1" height="1">
-      <feTurbulence type="fractalNoise" baseFrequency="1.55" numOctaves="2" seed="11" stitchTiles="stitch"/>
-      <feColorMatrix type="saturate" values="0"/>
-    </filter>
-  </defs>
-  <use xlink:href="#tile" fill="#30293A" opacity=".13" transform="translate(0 1.7)" filter="url(#contact)"/>
-  <use xlink:href="#tile" fill="url(#porcelain)" stroke="url(#rim)" stroke-width=".85"/>
-  <g clip-path="url(#tileClip)">
-    <use xlink:href="#tile" fill="none" stroke="white" stroke-opacity=".53" stroke-width="2.1"/>
-    <rect x="24" y="24" width="208" height="208" filter="url(#grain)" opacity=".026"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <title>ThinkShaper</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .frame { fill: #f1f2f4; }
+      .focus { fill: #beaaff; }
+    }
+  </style>
+  <g class="frame" fill="#161822">
+    <path d="M4 76V36Q4 5 35 5H96L73 28H39Q27 28 27 40V53Z"/>
+    <path d="M96 24V64Q96 95 65 95H4L27 72H61Q73 72 73 60V47Z"/>
   </g>
-
-  <!-- Both silhouettes and rotations come directly from the approved C mark. -->
-  <g transform="rotate(-8 128 128)">
-    <use xlink:href="#body" fill="#30233D" opacity=".22" transform="translate(.5 3.7)" filter="url(#ambient)"/>
-    <use xlink:href="#body" fill="#382B47" opacity=".34" transform="translate(.3 1.8)" filter="url(#contact)"/>
-    <use xlink:href="#body" fill="#393041" transform="translate(0 .95)"/>
-    <use xlink:href="#body" fill="url(#graphite)"/>
-    <g clip-path="url(#bodyClip)">
-      <rect x="58" y="62" width="138" height="136" filter="url(#grain)" opacity=".074"/>
-      <use xlink:href="#body" fill="none" stroke="url(#graphiteEdge)" stroke-width="2.2"/>
-    </g>
-    <g transform="rotate(16 170.5 84.5)">
-      <use xlink:href="#chip" fill="#4D365D" opacity=".23" transform="translate(.7 3.6)" filter="url(#ambient)"/>
-      <use xlink:href="#chip" fill="#634D77" opacity=".34" transform="translate(.4 1.5)" filter="url(#contact)"/>
-      <use xlink:href="#chip" fill="#8A729F" transform="translate(0 1)"/>
-      <use xlink:href="#chip" fill="url(#iris)"/>
-      <g clip-path="url(#chipClip)">
-        <rect x="146" y="60" width="49" height="49" filter="url(#grain)" opacity=".035"/>
-        <use xlink:href="#chip" fill="none" stroke="url(#irisEdge)" stroke-width="2.5"/>
-      </g>
-    </g>
-  </g>
+  <path class="focus" fill="#6440cf" d="M35 45L65 34V55L35 66Z"/>
 </svg>

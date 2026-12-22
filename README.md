@@ -1,43 +1,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.svg">
-    <img width="100%" src="docs/images/cover-light.svg" alt="ThinkShaper">
+    <img width="408" src="docs/images/cover-light.svg" alt="ThinkShaper">
   </picture>
 </p>
 
-<h3 align="center">A local canvas you and Codex can edit together.</h3>
-
 <p align="center">
-  <a href="https://github.com/zhangjunmengyang/ThinkShaper/actions/workflows/check.yml"><img alt="Build and tests" src="https://github.com/zhangjunmengyang/ThinkShaper/actions/workflows/check.yml/badge.svg?branch=main"></a>
-  <a href="INSTALL.md"><img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-38755B?logo=nodedotjs&amp;logoColor=white"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-72599b.svg"></a>
+  <strong>Shape your thinking.</strong><br>
+  The AI-native canvas that lives in your project.
 </p>
 
 <p align="center">
-  <a href="#install-with-codex"><img height="36" alt="Install with Codex" src="docs/images/install.svg"></a>&nbsp;
-  <a href="#try-it-locally"><img height="36" alt="Try locally" src="docs/images/demo.svg"></a>
+  <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
+  <a href="#install-with-codex">Install with Codex</a> &nbsp;·&nbsp;
+  <a href="#try-it-locally">Try locally</a> &nbsp;·&nbsp;
+  <a href="#orca-and-the-cli">Orca &amp; CLI</a> &nbsp;·&nbsp;
+  <a href="docs/architecture.md">Architecture</a> &nbsp;·&nbsp;
+  <a href="LICENSE">MIT</a>
 </p>
 
-<p align="center">
-  <sub><a href="README.zh-CN.md" lang="zh-CN">简体中文</a> &nbsp; · &nbsp; <a href="#orca-and-the-cli">Orca &amp; CLI</a> &nbsp; · &nbsp; <a href="docs/architecture.md">Architecture</a></sub>
-</p>
+https://github.com/user-attachments/assets/038ad075-a294-4956-8248-10347e67c0c0
 
-<p align="center">
-  <a href="https://github.com/zhangjunmengyang/ThinkShaper/raw/refs/heads/main/docs/media/alpine.mp4">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/alpine-still.webp">
-      <img width="100%" src="docs/media/alpine.webp" alt="Two mind map branches, Day and Night, become an interactive Alpine wallpaper. Open the HTML card and switch from sunlight to moonlight.">
-    </picture>
-  </a>
-</p>
+On the canvas, put the buyer’s email beside the order, production schedule and cash forecast. Highlight “Only 40 stores open in April.” Ask Codex, **“If we split the shipment, do we have enough cash?”** It can build an interactive comparison right next to the files you used.
 
-<p align="center">
-  <sub><a href="https://github.com/zhangjunmengyang/ThinkShaper/raw/refs/heads/main/docs/media/alpine.mp4">Download video · 14s · MP4</a> · <a href="docs/demo/alpine">Example files</a></sub>
-</p>
-
-Select **Day** and **Night** on the map with <kbd>Shift</kbd>-click. Ask Codex to “turn these two into a wallpaper with a day/night switch.” It can read your selection and put a working HTML page beside the brief. Double-click the page to try it.
-
-The canvas lives in your project as a readable `project.thinkshaper` file. Open it in a new conversation and your notes, connections and layout are still there.
+ThinkShaper saves your notes, connections and layout in a readable `project.thinkshaper` file. Linked files stay where they are. Open the canvas in a new conversation and pick up where you left off.
 
 ## Install with Codex
 
@@ -55,7 +41,7 @@ Try it on your README. Highlight a feature description, choose **引用选中文
 
 ## Try it locally
 
-Run the finished Alpine example in a browser with Git and Node.js 22+. No account, model key or dependency install is needed. The example content is in English. Editor controls are currently in Chinese.
+Run the [Alpine wallpaper example](docs/demo/alpine) in a browser with Git and Node.js 22+. No account, model key or dependency install is needed. The example content is in English. Editor controls are currently in Chinese.
 
 ```sh
 git clone --depth 1 https://github.com/zhangjunmengyang/ThinkShaper.git

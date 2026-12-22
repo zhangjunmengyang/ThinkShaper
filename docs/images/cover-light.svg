@@ -1,31 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="148" viewBox="0 0 1100 148" fill="none">
-  <title>ThinkShaper</title>
-  <defs>
-    <linearGradient id="fade">
-      <stop stop-color="#dad4e5" stop-opacity="0"/>
-      <stop offset=".8" stop-color="#dad4e5"/>
-    </linearGradient>
-    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse" x="1" y="13">
-      <circle cx="1.5" cy="1.5" r="1.2" fill="#dad4e5"/>
-    </pattern>
-    <linearGradient id="edge">
-      <stop stop-color="white" stop-opacity="0"/>
-      <stop offset=".45" stop-color="white"/>
-      <stop offset="1" stop-color="white" stop-opacity="0"/>
-    </linearGradient>
-    <mask id="soft"><rect width="295" height="148" fill="url(#edge)"/></mask>
-  </defs>
-  <g stroke-width="1.7">
-    <rect width="295" height="148" fill="url(#dots)" mask="url(#soft)"/>
-    <rect width="295" height="148" fill="url(#dots)" mask="url(#soft)" transform="translate(805)"/>
-    <path stroke="url(#fade)" d="M0 34H111C165 34 161 74 214 74H270M0 114H103C166 114 161 74 214 74"/>
-    <path stroke="url(#fade)" transform="translate(1100) scale(-1 1)" d="M0 34H120C175 34 170 74 225 74H270M0 114H120C175 114 170 74 225 74"/>
-    <circle cx="270" cy="74" r="5" fill="#ad90d2"/>
-    <circle cx="830" cy="74" r="5" fill="#ad90d2"/>
-  </g>
-  <g transform="translate(349 74) scale(.545) rotate(-8) translate(-128 -128)">
-    <path fill="#40364c" d="M61 97C61 76 72 65 93 65H117C124 65 128 69 128 76V105C128 121 136 129 152 129H180C188 129 192 133 192 141V158C192 181 180 193 157 193H98C74 193 61 180 61 156Z"/>
-    <rect x="146" y="60" width="49" height="49" rx="15" transform="rotate(16 170.5 84.5)" fill="#ad90d2"/>
-  </g>
-  <text x="405" y="98" font-family="Helvetica Neue,Helvetica,Arial,sans-serif" font-size="71" font-weight="700" letter-spacing="-3.7" textLength="383" lengthAdjust="spacingAndGlyphs" fill="#221f2c">ThinkShaper</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -20 787 128" width="787" height="128">
+<title>ThinkShaper</title>
+<g transform="translate(1 -13) scale(1.1)">
+<path fill="#161822" d="M4 76V36Q4 5 35 5H96L73 28H39Q27 28 27 40V53Z"/>
+<path fill="#161822" d="M96 24V64Q96 95 65 95H4L27 72H61Q73 72 73 60V47Z"/>
+<path fill="#6440cf" d="M35 45L65 34V55L35 66Z"/>
+</g>
+<g transform="translate(138 0)">
+<path transform="translate(0 0)" fill-rule="evenodd" fill="#161822" d="M0 0H64V13H39V80H25V13H0Z"/>
+<path transform="translate(67 0)" fill-rule="evenodd" fill="#161822" d="M0 0H13.5V31C17 25 24 21 33 21C47 21 55 30 55 46V80H41.5V48C41.5 38 37 33 28.5 33C20 33 13.5 39 13.5 49V80H0Z"/>
+<path transform="translate(131 0)" fill-rule="evenodd" fill="#161822" d="M1 22H14.5V80H1ZM0 6.5C0 -4 15.5 -4 15.5 6.5C15.5 17 0 17 0 6.5Z"/>
+<path transform="translate(156 0)" fill-rule="evenodd" fill="#161822" d="M0 22H13.5V31C17 25 24 21 33 21C47 21 55 30 55 46V80H41.5V48C41.5 38 37 33 28.5 33C20 33 13.5 39 13.5 49V80H0Z"/>
+<path transform="translate(220 0)" fill-rule="evenodd" fill="#161822" d="M0 0H13.5V48L37.5 22H54L32 45L56 80H40L23 54L13.5 64V80H0Z"/>
+<path transform="translate(276 0)" fill-rule="evenodd" fill="#161822" d="M61 23H46.5C46 15 39 11 30 11C21 11 15 15 15 21C15 27 19 29 29 32L40 35C56 39 63 46 63 58C63 73 50 81.5 32 81.5C12 81.5 0 72 0 55H14C15 64 21.5 69 32 69C42 69 48 65 48 59C48 53 44 50 34 47L22 44C8 40 1 33 1 22C1 7.5 13 -1.5 30 -1.5C49 -1.5 60 7 61 23Z"/>
+<path transform="translate(347 0)" fill-rule="evenodd" fill="#161822" d="M0 0H13.5V31C17 25 24 21 33 21C47 21 55 30 55 46V80H41.5V48C41.5 38 37 33 28.5 33C20 33 13.5 39 13.5 49V80H0Z"/>
+<path transform="translate(409 0)" fill-rule="evenodd" fill="#161822" d="M2 40Q4 21 29 21Q53 21 53 43V80H40V72Q33 81.5 19 81.5C8 81.5 0 75 0 64C0 52 9 47 22 45L39.5 43V41Q39.5 32 28 32Q17 32 15.5 40ZM40 52L25 54C18 55 14 57 14 63C14 68 18 71 24 71C33 71 40 65 40 56Z"/>
+<path transform="translate(471 0)" fill-rule="evenodd" fill="#161822" d="M0 22H13V30Q20 21 32 21C48 21 60 33 60 51C60 69 48 81.5 32 81.5Q20 81.5 13.5 72V100H0ZM13 51C13 62 20 69.5 30 69.5C40 69.5 46 62 46 51C46 40 40 33 30 33C20 33 13 40 13 51Z"/>
+<path transform="translate(536 0)" fill-rule="evenodd" fill="#161822" d="M58 55H14C15 65 21 70.5 31 70.5Q42 70.5 45 63H58Q52.5 81.5 30 81.5C12 81.5 0 69 0 51C0 33 12 21 30 21C49 21 60 35 58 55ZM14 45H44.5C43 37 38 32 30 32Q17 32 14 45Z"/>
+<path transform="translate(602 0)" fill-rule="evenodd" fill="#161822" d="M0 22H13.5V32Q19 20 34 21V35C21 34 13.5 39 13.5 52V80H0Z"/>
+</g>
 </svg>
