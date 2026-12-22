@@ -22,54 +22,14 @@
     },
     {
       "id": "themes",
-      "kind": "map",
+      "kind": "file",
       "title": "光线",
       "body": "",
       "parent": "root",
       "x": 0,
-      "y": 212
-    },
-    {
-      "id": "day",
-      "kind": "topic",
-      "title": "白天",
-      "body": "",
-      "parent": "themes"
-    },
-    {
-      "id": "apricot",
-      "kind": "topic",
-      "title": "暖杏色天空",
-      "body": "",
-      "parent": "day"
-    },
-    {
-      "id": "sun",
-      "kind": "topic",
-      "title": "湖面余晖",
-      "body": "",
-      "parent": "day"
-    },
-    {
-      "id": "night",
-      "kind": "topic",
-      "title": "夜晚",
-      "body": "",
-      "parent": "themes"
-    },
-    {
-      "id": "indigo",
-      "kind": "topic",
-      "title": "靛蓝色天空",
-      "body": "",
-      "parent": "night"
-    },
-    {
-      "id": "moon",
-      "kind": "topic",
-      "title": "月光倒影",
-      "body": "",
-      "parent": "night"
+      "y": 190,
+      "path": "light.zh-CN.md",
+      "view": "map"
     },
     {
       "id": "preview",

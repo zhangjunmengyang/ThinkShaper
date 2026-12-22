@@ -10,7 +10,8 @@
       overflow: hidden;
       color: white;
     }
-    canvas {
+    canvas,
+    #night {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -22,6 +23,27 @@
     }
     .night #night {
       clip-path: circle(150% at 50% 95%);
+    }
+    #lights {
+      left: -6%;
+      width: 112%;
+      height: 50%;
+      mix-blend-mode: screen;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      :root:not([data-thinkshaper-preview]) .night #lights {
+        animation: drift 9s ease-in-out infinite alternate;
+      }
+    }
+    @keyframes drift {
+      from {
+        transform: translateX(-3%) scaleY(1.06);
+        opacity: 0.8;
+      }
+      to {
+        transform: translateX(3%) scaleY(0.94);
+        opacity: 1;
+      }
     }
     nav {
       position: absolute;
@@ -64,7 +86,11 @@
     }
   </style>
   <canvas id="day" aria-hidden="true"></canvas>
-  <canvas id="night" aria-hidden="true"></canvas>
+  <div id="night" aria-hidden="true">
+    <canvas id="sky"></canvas>
+    <canvas id="lights"></canvas>
+    <canvas id="land"></canvas>
+  </div>
   <nav aria-label="Lighting">
     <button aria-label="Day" aria-pressed="true">
       <svg
@@ -97,13 +123,50 @@
     </button>
   </nav>
   <script>
+    // Paint once per size. Only the light between the sky and the peaks moves.
+    function aurora(width, height) {
+      const sheet = document.querySelector('#lights')
+      sheet.width = Math.min(1800, Math.round(width * 1.12))
+      sheet.height = Math.ceil(height / 2)
+      const ctx = sheet.getContext('2d')
+      let seed = 327
+      for (let i = 0; i < sheet.width; i++) {
+        const x = i / sheet.width
+        const ripple = Math.sin(13 * x + 2 * Math.sin(9 * x) + 0.4 * Math.sin(x * 23))
+        const edge = 0.41 + 0.1 * ripple + 0.17 * Math.sin(x * 6.8 - 0.25)
+        const phase = 10 * x + 1.4 * Math.sin(x * 13)
+        const fold = 0.5 + 0.5 * Math.cos(phase)
+        const grain = (seed = (seed * 16807) % 2147483647) / 2147483647
+        const intensity =
+          0.53 + 0.11 * Math.sin(182 * x) + 0.055 * Math.cos(453 * x) + 0.26 * fold + 0.22 * grain
+        for (const [offset, amount] of [
+          [0.17 + 0.08 * Math.sin(16 * x), 0.45],
+          [0, 1],
+        ]) {
+          const y = (edge + offset) * sheet.height
+          const size = (0.38 + 0.24 * fold + 0.065 * grain) * sheet.height
+          const light = ctx.createLinearGradient(0, y - size, 0, y + size * 0.14)
+          light.addColorStop(0, '#6540ff00')
+          light.addColorStop(0.3, '#b961ff48')
+          light.addColorStop(0.55, '#43b9ef59')
+          light.addColorStop(0.75, '#19efbb9f')
+          light.addColorStop(0.865, '#83ffdce0')
+          light.addColorStop(0.93, '#43efb728')
+          light.addColorStop(1, '#30f7e300')
+          ctx.fillStyle = light
+          ctx.globalAlpha = Math.min(1, amount * intensity)
+          ctx.fillRect(i, 0, 1, sheet.height)
+        }
+      }
+    }
+
     // A seeded landscape keeps the ridgelines identical across lighting changes.
     function paint(canvas, dark) {
       if (!innerWidth || !innerHeight) return
       const scale = Math.min(devicePixelRatio, 2, 2200 / innerWidth, 1500 / innerHeight)
       canvas.width = Math.round(innerWidth * scale)
       canvas.height = Math.round(innerHeight * scale)
-      const g = canvas.getContext('2d')
+      let g = canvas.getContext('2d')
       if (!canvas.width || !canvas.height) return
       const h = 540
       const w = (h * canvas.width) / canvas.height
@@ -195,6 +258,15 @@
           g.ellipse(x, y, 14 + random() * 125, random() * 3, -0.055, 0, Math.PI * 2)
           g.fill()
         }
+      }
+      if (dark) {
+        aurora(canvas.width, canvas.height)
+        const land = document.querySelector('#land')
+        land.width = canvas.width
+        land.height = canvas.height
+        g = land.getContext('2d')
+        g.scale(canvas.height / h, canvas.height / h)
+        g.translate((w - 1000) / 2, 0)
       }
       disk(sx, sy, 66, color('#fffbd3', '#e7f9ff'))
       if (dark)
@@ -438,7 +510,7 @@
       g.putImageData(pixels, 0, 0)
     }
     const buttons = document.querySelectorAll('button')
-    const night = document.querySelector('#night')
+    const night = document.querySelector('#sky')
     let nightReady = false
     function draw() {
       paint(document.querySelector('#day'), false)
