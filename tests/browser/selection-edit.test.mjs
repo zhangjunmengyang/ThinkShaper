@@ -69,10 +69,13 @@ test('continuous editing supports mouse and keyboard selection, joins, undo afte
   await expect
     .poll(() => p.evaluate(() => getSelection().toString().replace(/\s/g, '')))
     .toBe('丙丁春夏秋冬东西')
-  await expect(p.getByText('引用选中文字')).toBeVisible()
+  const session = project(opts.file, opts.session)
+  const context = () => session.context().passage
+  await expect.poll(() => context()?.quote.replace(/\s/g, '')).toBe('丙丁春夏秋冬东西')
   if (process.env.THINKSHAPER_TEST_SHOTS)
     await p.screenshot({ path: path.join(process.env.THINKSHAPER_TEST_SHOTS, 'continuous.png') })
   await p.keyboard.insertText('交接')
+  await expect.poll(context).toBeUndefined()
   await expect(paras.first()).toHaveText('甲乙交接南北')
   await key('Enter')
   await expect(paras).toHaveText(['甲乙交接', '南北'])
@@ -82,13 +85,22 @@ test('continuous editing supports mouse and keyboard selection, joins, undo afte
   await expect
     .poll(() => p.evaluate(() => getSelection().toString().replace(/\s/g, '')))
     .toBe('资料甲乙交接南北原样保留链接')
+  await expect.poll(() => context()?.quote).toContain('甲乙交接南北')
   await key('ArrowRight')
   await key('Escape')
   await expect(p.locator('dialog')).toHaveCount(0)
+  await expect.poll(context).toBeUndefined()
   assert.equal(fs.readFileSync(file, 'utf8'), joined('甲乙交接南北'))
   await p.locator('[data-id=proposal] .filename').click()
   await expect(body.locator('a')).toHaveAttribute('href', 'https://example.org')
   await expect(body.locator('a')).toHaveText('保留链接')
+  // A new keyboard selection must also survive an immediate return to the canvas.
+  await paras.first().click()
+  await key('End')
+  await key('Shift+Home')
+  await key('Escape')
+  await expect(p.locator('dialog')).toHaveCount(0)
+  await expect.poll(context).toEqual({ id: 'proposal', line: 3, quote: '甲乙交接南北' })
 })
 
 test('continuous editing replaces the entire embedded body and keeps the card title', async (t) => {

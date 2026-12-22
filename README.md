@@ -36,7 +36,7 @@ Open this project's canvas on the right and link its README in place.
 Check that you can read my selection and show me where the files live.
 ```
 
-Try it on your README. Highlight a feature description, choose **引用选中文字** (quote selection), then ask **“Which files implement this? Put them next to the README.”**
+Try it on your README. Highlight a feature description. Leave it selected and ask Codex **“Which files implement this? Put them next to the README.”**
 
 [Installation details](INSTALL.md) · [Skill instructions](plugins/thinkshaper/skills/thinkshaper/SKILL.md)
 

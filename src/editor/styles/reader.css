@@ -127,15 +127,6 @@
 .live-reader[popover] audio {
   width: min(600px, 90%);
 }
-.reader .quote-action:not([hidden]) {
-  position: absolute;
-  bottom: 25px;
-  align-self: center;
-  color: white;
-  background: #234cbb;
-  padding: 9px 16px;
-  box-shadow: 0 3px 14px #34457326;
-}
 .reader [hidden] {
   display: none;
 }

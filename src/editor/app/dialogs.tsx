@@ -201,7 +201,7 @@ export function Focus({
   tag?: string
   hide: () => void
   reading: Reading
-  quote: (p: Passage) => void
+  quote: (p?: Passage) => void
   markdown?: string
   external: boolean
   save: Save

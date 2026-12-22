@@ -124,19 +124,18 @@ export function Reader({
   guard?: Guard
   children: ReactNode
   reading?: Reading
-  quote?: (p: Passage) => void
+  quote?: (p?: Passage) => void
 }) {
   const host = useRef<HTMLElement | null>(null),
     exit = useRef(() => {}),
     action = useRef(hide)
-  const onReturn = useRef<(() => void) | undefined>(undefined)
+  const onQuote = useRef(quote)
+  onQuote.current = quote
   action.current = hide
   const fallbackGuard = useRef<Finish | undefined>(undefined)
   const editor = guard ?? fallbackGuard
   const body = useRef<HTMLDivElement>(null)
   const key = n.id + '|' + (n.path || '')
-  const pick = useRef<HTMLButtonElement>(null)
-  const passage = useRef<Passage | undefined>(undefined)
   useLayoutEffect(() => {
     const el = host.current!,
       content = body.current!
@@ -175,8 +174,7 @@ export function Reader({
     el.addEventListener('load', loaded, true)
     browse(true)
     const journey = travel(el, card, () => {
-      if (onReturn.current) onReturn.current()
-      else action.current()
+      action.current()
     })
     let leaving = false
     async function leave() {
@@ -184,7 +182,6 @@ export function Reader({
       leaving = true
       if (editor.current && !(await editor.current())) {
         leaving = false
-        onReturn.current = undefined
         return
       }
       journey.close()
@@ -240,26 +237,39 @@ export function Reader({
       )
         void leave()
     }
-    function selected() {
-      const s = getSelection(),
-        str = s?.toString().trim()
-      const node = s?.rangeCount ? s.getRangeAt(0).startContainer : null
+    // Only publish settled ranges. Keep the last selection while focus moves
+    // to a chat in a different webview, even if the browser collapses it on blur.
+    let pending: ReturnType<typeof setTimeout> | undefined
+    function publish() {
+      clearTimeout(pending)
+      if (leaving || !onQuote.current) return
+      const selection = getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined
+      const source = content.querySelector('.resource') || content
+      const node = range?.startContainer
       const base = node?.nodeType === 1 ? (node as Element) : node?.parentElement
+      const text = selection?.toString().trim()
+      if (
+        !text ||
+        !range ||
+        !source.contains(range.commonAncestorContainer) ||
+        (editor.current && !base?.closest('.formatted'))
+      ) {
+        if (document.hasFocus()) onQuote.current()
+        return
+      }
       const block = base?.closest<HTMLElement>('[data-line],[data-pdf-page]')
-      passage.current =
-        str &&
-        (!editor.current || base?.closest('.formatted')) &&
-        node &&
-        (content.querySelector('.resource') || content).contains(node) &&
-        (content.querySelector('.resource') || content).contains(s!.focusNode)
-          ? {
-              id: n.id,
-              quote: str.slice(0, 1800),
-              line: Number(block?.dataset.line) || undefined,
-              page: Number(block?.dataset.pdfPage) || undefined,
-            }
-          : undefined
-      if (pick.current) pick.current.hidden = !passage.current
+      onQuote.current({
+        id: n.id,
+        quote: text.slice(0, 1800),
+        line: Number(block?.dataset.line) || undefined,
+        page: Number(block?.dataset.pdfPage) || undefined,
+      })
+    }
+    function selected() {
+      if (!onQuote.current) return
+      clearTimeout(pending)
+      pending = setTimeout(publish, 100)
     }
     function position() {
       const source = content.querySelector('.resource') || content
@@ -294,6 +304,10 @@ export function Reader({
     if (!position()) observer.observe(content, { childList: true, subtree: true })
     window.addEventListener('keydown', esc, true)
     document.addEventListener('selectionchange', selected)
+    content.addEventListener('pointerup', publish)
+    // Flush keyboard selection and cancellation before a quick blur or Escape.
+    content.addEventListener('keyup', publish)
+    window.addEventListener('blur', publish)
     window.addEventListener('message', message)
     return () => {
       if (!live) {
@@ -309,6 +323,10 @@ export function Reader({
       for (const t of gestures) el.removeEventListener(t, native)
       window.removeEventListener('message', message)
       document.removeEventListener('selectionchange', selected)
+      content.removeEventListener('pointerup', publish)
+      content.removeEventListener('keyup', publish)
+      window.removeEventListener('blur', publish)
+      clearTimeout(pending)
       window.removeEventListener('keydown', esc, true)
       if (live) {
         if (el.matches(':popover-open')) el.hidePopover()
@@ -349,23 +367,6 @@ export function Reader({
       <div ref={body} tabIndex={open ? -1 : undefined} className="reader-body">
         {children}
       </div>
-      {open && quote && (
-        <button
-          ref={pick}
-          hidden
-          className="quote-action"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (passage.current) {
-              const p = passage.current
-              onReturn.current = () => quote(p)
-              exit.current()
-            }
-          }}
-        >
-          引用选中文字
-        </button>
-      )}
     </Tag>
   )
 }

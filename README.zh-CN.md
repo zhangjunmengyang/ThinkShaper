@@ -36,7 +36,7 @@ ThinkShaper 把笔记、连线和布局保存在项目里的 `project.thinkshape
 确认能读取我的选区，并告诉我画布和生成的文件放在哪里。
 ```
 
-打开 README，选中一段功能说明，点击「引用选中文字」。接着问 **「这段功能是在哪儿实现的？把相关代码文件放到 README 旁边。」**
+打开 README，选中一段功能说明，直接问 Codex **「这段功能是在哪儿实现的？把相关代码文件放到 README 旁边。」**
 
 [安装详情](INSTALL.md) · [Skill 使用指南](plugins/thinkshaper/skills/thinkshaper/SKILL.md)
 

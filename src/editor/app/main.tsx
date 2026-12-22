@@ -58,12 +58,19 @@ function App() {
   }
   const focusNode = focus ? all.get(focus.id) : undefined
   const [passage, cite] = useState<Passage>()
-  function quote(p: Passage) {
-    select([p.id])
-    cite(p)
-    read()
-    show('selection')
+  function quote(p?: Passage) {
+    if (p && (selected.length !== 1 || selected[0] !== p.id)) select([p.id])
+    if (
+      passage?.id !== p?.id ||
+      passage?.quote !== p?.quote ||
+      passage?.line !== p?.line ||
+      passage?.page !== p?.page
+    )
+      cite(p)
   }
+  useEffect(() => {
+    if (focus) cite(undefined)
+  }, [focus])
   const one = selected.length === 1 ? all.get(selected[0]) : null
   useEffect(() => {
     if (passage && passage.id !== one?.id) cite(undefined)
