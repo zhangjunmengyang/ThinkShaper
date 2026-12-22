@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
-  <a href="https://www.youtube.com/watch?v=IiuvfssDXAg">Watch on YouTube</a> &nbsp;·&nbsp;
+  <a href="https://www.youtube.com/watch?v=PuEGwD3aYKw">Watch on YouTube</a> &nbsp;·&nbsp;
   <a href="#install-with-codex">Install with Codex</a> &nbsp;·&nbsp;
   <a href="#try-it-locally">Try locally</a> &nbsp;·&nbsp;
   <a href="#orca-and-the-cli">Orca &amp; CLI</a> &nbsp;·&nbsp;
@@ -20,7 +20,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-https://github.com/user-attachments/assets/038ad075-a294-4956-8248-10347e67c0c0
+https://github.com/user-attachments/assets/bedd1b88-2944-47f9-ae0d-72e9f5619c09
 
 On the canvas, put the buyer’s email beside the order, production schedule and cash forecast. Highlight “Only 40 stores open in April.” Ask Codex, **“If we split the shipment, do we have enough cash?”** It can build an interactive comparison right next to the files you used.
 

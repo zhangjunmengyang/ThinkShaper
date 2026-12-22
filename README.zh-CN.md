@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp;
-  <a href="https://www.youtube.com/watch?v=IiuvfssDXAg">在 YouTube 观看</a> &nbsp;·&nbsp;
+  <a href="https://www.youtube.com/watch?v=PuEGwD3aYKw">在 YouTube 观看</a> &nbsp;·&nbsp;
   <a href="#用-codex-安装">用 Codex 安装</a> &nbsp;·&nbsp;
   <a href="#本地试用">本地试用</a> &nbsp;·&nbsp;
   <a href="#orca-和命令行">Orca 和命令行</a> &nbsp;·&nbsp;
@@ -20,7 +20,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-https://github.com/user-attachments/assets/038ad075-a294-4956-8248-10347e67c0c0
+https://github.com/user-attachments/assets/bedd1b88-2944-47f9-ae0d-72e9f5619c09
 
 把订单、客户邮件、排产表和现金流预测放在同一张画布上。选中邮件里的「四月只有 40 家店开业」，问 Codex **「如果分两批交货，现金还够吗？」** Codex 可以在原文旁边生成一张交互表，让你切换交货方案，对比现金余额。
 

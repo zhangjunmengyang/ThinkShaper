@@ -1,6 +1,8 @@
 # Shape your thinking.
 
-https://github.com/user-attachments/assets/038ad075-a294-4956-8248-10347e67c0c0
+[Watch on YouTube](https://www.youtube.com/watch?v=PuEGwD3aYKw)
+
+https://github.com/user-attachments/assets/bedd1b88-2944-47f9-ae0d-72e9f5619c09
 
 ## What happens in the film
 
@@ -13,7 +15,9 @@ An architect tests a skylight against a floor plan. Moving the table in a daylig
 **00:42 · The first order**
 A founder receives an order for 1,000 scanners. April has room for only 400. A line in the buyer’s email changes the question. Only 40 stores open that month, and each needs ten scanners.
 
-Splitting the shipment leaves a cash shortfall. The team compares a third option, with 400 units in April, 600 in May and a 20% advance. The founder brings a counteroffer to the team. The buyer still needs to approve it.
+The founder highlights that line and asks Codex, **“If we split the shipment, do we have enough cash?”** Codex reads the production schedule, supplier terms and cash forecast, then adds an interactive comparison to the canvas.
+
+Shipping 400 units in April and 600 in May fits the schedule but leaves a $40,000 shortfall. The founder moves the upfront payment slider to 20%. That would leave $20,000 after costs. The team now has a counteroffer to take to the buyer.
 
 **01:13 · Back to the people**
 The team gathers around the plan. The boxer brings the glove back up. Sunlight reaches the reading table.
