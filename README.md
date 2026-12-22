@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
+  <a href="https://www.youtube.com/watch?v=IiuvfssDXAg">Watch on YouTube</a> &nbsp;·&nbsp;
   <a href="#install-with-codex">Install with Codex</a> &nbsp;·&nbsp;
   <a href="#try-it-locally">Try locally</a> &nbsp;·&nbsp;
   <a href="#orca-and-the-cli">Orca &amp; CLI</a> &nbsp;·&nbsp;

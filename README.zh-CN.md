@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp;
+  <a href="https://www.youtube.com/watch?v=IiuvfssDXAg">在 YouTube 观看</a> &nbsp;·&nbsp;
   <a href="#用-codex-安装">用 Codex 安装</a> &nbsp;·&nbsp;
   <a href="#本地试用">本地试用</a> &nbsp;·&nbsp;
   <a href="#orca-和命令行">Orca 和命令行</a> &nbsp;·&nbsp;
